@@ -1781,20 +1781,48 @@ const Relay = base => ({
     if (!r.ok) throw Object.assign(new Error('HTTP ' + r.status), {limit: r.status === 429});
   },
   sub(topic, since, onMsg, onState) {
-    let es, last = String(since), dead = false, wait = 2000, tm;
+    let es, last = String(since), wait = 2000, retry, idle;
+    const stop = () => {
+      clearTimeout(retry); clearTimeout(idle);
+      if (es) { es.close(); es = null; }
+    };
     const go = () => {
-      es = new EventSource(`${base}/${topic}/sse?since=${encodeURIComponent(last)}`);
-      es.onopen = () => { wait = 2000; onState('ok'); };
-      es.onmessage = e => {
+      const stream = new EventSource(`${base}/${topic}/sse?since=${encodeURIComponent(last)}`);
+      es = stream;
+      const lost = () => {
+        if (es !== stream) return;
+        stop(); onState('down');
+        retry = setTimeout(go, wait); wait = Math.min(wait * 2, 30000);
+      };
+      // A phone can lose the stream without receiving an error.
+      const alive = () => {
+        if (es !== stream) return;
+        clearTimeout(idle); idle = setTimeout(lost, 90000);
+      };
+      alive();
+      stream.addEventListener('keepalive', alive);
+      stream.onopen = () => { if (es === stream) { alive(); wait = 2000; onState('ok'); } };
+      stream.onmessage = e => {
+        if (es !== stream) return;
+        alive();
         if (typeof e.data !== 'string' || e.data.length > 8192) return;
         let m; try { m = JSON.parse(e.data); } catch { return; }
         if (!m || m.event !== 'message' || typeof m.id !== 'string' || !/^\w{1,32}$/.test(m.id)) return;
         last = m.id; onMsg(m.message, m.id);
       };
-      es.onerror = () => { es.close(); if (dead) return; onState('down'); tm = setTimeout(go, wait); wait = Math.min(wait * 2, 30000); };
+      stream.onerror = lost;
     };
+    const resume = e => {
+      if (e.type === 'pageshow' && !e.persisted) return;
+      if (e.type === 'visibilitychange' && document.hidden) return;
+      stop(); onState('wait'); retry = setTimeout(go, 150);
+    };
+    const events = new AbortController();
+    window.addEventListener('online', resume, {signal: events.signal});
+    window.addEventListener('pageshow', resume, {signal: events.signal});
+    document.addEventListener('visibilitychange', resume, {signal: events.signal});
     go();
-    return {close() { dead = true; clearTimeout(tm); es.close(); }};
+    return {close() { events.abort(); stop(); }};
   }
 });
 
@@ -1999,16 +2027,22 @@ async function guestBoot() {
   if (!CRYPTO) { gConn = 'secure'; renderGuest(); return; }
   gCh = await channel(ROOM); gRelay = Relay(GRELAY);
   let trusted = '', key = null;
-  gRelay.sub(gCh.ts, 'all', async text => {
+  const sub = gRelay.sub(gCh.ts, 'all', async text => {
     const o = await unseal(gCh, text);
     if (!o || typeof o.k !== 'string' || typeof o.s !== 'string' || typeof o.d !== 'string' || o.k.length > 100 || o.s.length > 100 || o.d.length > 4000) return;
     try {
       if (o.k !== trusted) { const raw = unb64(o.k); if (b32(await sha(raw)).slice(0, 24) !== ROOM) return; key = await crypto.subtle.importKey('raw', raw, ECDSA, false, ['verify']); trusted = o.k; }
       if (!await crypto.subtle.verify(SIG, key, unb64(o.s), te.encode(o.d))) return;
       applyState(JSON.parse(o.d));
+      if (GS.st === 'closed') sub.close();
     } catch {}
   }, st => { gConn = st; renderGuest(); });
   setTimeout(renderGuest, 12000);
+  // New removals store a retry deadline. Older saves use true and can retry immediately.
+  for (const q of G.reqs) {
+    const left = q.drop - Date.now();
+    if (left > 0) setTimeout(renderGuest, left);
+  }
   setInterval(() => { if (G.reqs.some(q => !q.seen && !q.fail)) renderGuest(); }, 5000);
 }
 function applyState(d) {
@@ -2027,7 +2061,12 @@ function reqStatus(q) {
   if (GS.now && GS.now.r === q.r) { q.seen = 'now'; q.i = GS.now.i || q.i; q.t = GS.now.t || q.t; return ['now', 'Playing now']; }
   const i = GS.up.findIndex(u => u.r === q.r), wi = GS.w.get(q.r);
   if (i > -1) { q.i = GS.up[i].i || q.i; if (GS.up[i].t) q.t = GS.up[i].t; }
-  if (i > -1 || wi != null) { q.seen = q.seen || 'up'; if (q.drop) return ['send', 'Taking it back…']; const n = i > -1 ? i : wi; return ['up', n < 0 ? 'Waiting' : n === 0 ? 'Up next' : `Waiting, ${n} song${n === 1 ? '' : 's'} ahead`]; }
+  if (i > -1 || wi != null) {
+    q.seen = q.seen || 'up';
+    if (q.drop) return q.drop > Date.now() ? ['send', 'Taking it back…'] : ['up', 'Removal unconfirmed. Try again.'];
+    const n = i > -1 ? i : wi;
+    return ['up', n < 0 ? 'Waiting' : n === 0 ? 'Up next' : `Waiting, ${n} song${n === 1 ? '' : 's'} ahead`];
+  }
   if (GS.x.has(q.r)) return ['no', WHY[GS.x.get(q.r)]];
   if (q.drop) return ['gone', ''];
   if (q.seen) return ['done', 'Played'];
@@ -2155,11 +2194,11 @@ if (GUEST) {
   $('#gName').addEventListener('change', e => { G.n = plain(e.target.value, 20); e.target.value = G.n; saveG(); });
   $('#gMine').addEventListener('click', async e => {
     const b = e.target.closest('button[data-r]'); if (!b) return;
-    const q = G.reqs.find(x => x.r === b.dataset.r); if (!q || q.drop || !q.z) return;
-    q.drop = true; saveG(); renderGuest();
-    try { await gRelay.pub(gCh.tq, await seal(gCh, {v: 1, k: 'drop', g: G.g, r: q.r, z: q.z})); } catch { q.drop = false; gMsg('Couldn’t reach the party. Try again.', true); renderGuest(); }
+    const q = G.reqs.find(x => x.r === b.dataset.r); if (!q || !q.z || reqStatus(q)[0] !== 'up') return;
+    q.drop = Date.now() + 20000;
+    saveG(); renderGuest(); setTimeout(renderGuest, 20000);
+    try { await gRelay.pub(gCh.tq, await seal(gCh, {v: 1, k: 'drop', g: G.g, r: q.r, z: q.z})); } catch { q.drop = true; saveG(); gMsg('Couldn’t reach the party. Try again.', true); renderGuest(); }
   });
-  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') renderGuest(); });
 }
 
 /* ---------- rendering ---------- */
