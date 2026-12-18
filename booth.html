@@ -1818,9 +1818,9 @@ async function connectParty() {
   if (!party.room || !CRYPTO) return;
   try {
     const priv = await crypto.subtle.importKey('jwk', party.jwk, ECDSA, false, ['sign']);
-    P = {ch: await channel(party.room), priv, relay: Relay(relayBase())};
+    P = {ch: await channel(party.room), priv, relay: Relay(relayBase()), incoming: 'wait', outgoing: 'wait'};
     relaySt = 'wait'; renderInvite();
-    P.sub = P.relay.sub(P.ch.tq, party.last || party.at, onGuest, setRelay);
+    P.sub = P.relay.sub(P.ch.tq, party.last || party.at, onGuest, st => setRelayDirection('incoming', st));
     lastPub = ''; publishSoon(500);
   } catch { party.room = ''; saveParty(); P = null; renderInvite(); toast('Couldn’t restore the party. Open it again.'); }
 }
@@ -1829,6 +1829,13 @@ async function closeParty() {
   if (p) { await publishNow(true); p.sub.close(); clearTimeout(pubT); pubT = 0; }
   P = null; Object.assign(party, {room: '', jwk: null, pub: '', last: '', x: []}); saveParty();
   seenMsg.clear(); rate.clear(); lastPub = ''; setRelay('off');
+}
+function setRelayDirection(direction, state) {
+  P[direction] = state;
+  const {incoming, outgoing} = P;
+  if (outgoing === 'limit') return setRelay('limit');
+  if (incoming === 'down' || outgoing === 'down') return setRelay('down');
+  setRelay(incoming === 'ok' && outgoing === 'ok' ? 'ok' : 'wait');
 }
 function setRelay(st) {
   relaySt = st; renderInvite();
@@ -1943,8 +1950,8 @@ async function publishNow(closed) {
     if (msg.length <= 4000 || !st.up || !st.up.length) break;
     st.up.pop();
   }
-  try { await p.relay.pub(p.ch.ts, msg); if (relaySt !== 'ok' && P === p) setRelay('ok'); }
-  catch (e) { if (P !== p) return; lastPub = ''; setRelay(e.limit ? 'limit' : 'down'); pubT = setTimeout(() => { pubT = 0; publishNow(); }, e.limit ? 60000 : 15000); }
+  try { await p.relay.pub(p.ch.ts, msg); if (P === p) setRelayDirection('outgoing', 'ok'); }
+  catch (e) { if (P !== p) return; lastPub = ''; setRelayDirection('outgoing', e.limit ? 'limit' : 'down'); pubT = setTimeout(() => { pubT = 0; publishNow(); }, e.limit ? 60000 : 15000); }
 }
 const guestLink = () => {
   const u = new URL(location.href); u.search = ''; u.hash = '';
