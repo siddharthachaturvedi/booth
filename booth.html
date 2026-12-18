@@ -581,8 +581,9 @@ body.guest .top>button:not(#themeBtn),body.guest .notes,body.guest main:not(.gma
     <div id="invOn" hidden>
       <section>
         <div class="invq" id="invQr"></div>
-        <div class="invlink"><code id="invLink"></code><button class="btn sm" type="button" id="invCopy">Copy link</button></div>
+        <div class="invlink" id="invShare"><code id="invLink"></code><button class="btn sm" type="button" id="invCopy">Copy link</button></div>
         <p class="sub" id="invState" aria-live="polite"></p>
+        <button class="btn sm" type="button" id="invRetry" hidden>Retry connection</button>
         <p class="sub" id="invMatchNote"></p>
         <p class="sub" id="invLocal" hidden>This page is on a local address, so guests’ phones can’t open the link. Put Booth on GitHub Pages and invite from there.</p>
       </section>
@@ -1778,7 +1779,7 @@ async function unseal(ch, s) {
 const Relay = base => ({
   async pub(topic, text) {
     const r = await fetchT(`${base}/${topic}?firebase=no`, 8000, {method: 'POST', body: text});
-    if (!r.ok) throw Object.assign(new Error('HTTP ' + r.status), {limit: r.status === 429});
+    if (!r.ok) throw Object.assign(new Error('HTTP ' + r.status), {limit: r.status === 429, denied: r.status === 401 || r.status === 403});
   },
   sub(topic, since, onMsg, onState) {
     let es, last = String(since), wait = 2000, retry, idle;
@@ -1832,43 +1833,59 @@ if (!/^[0-9a-z]{24}$/.test(party.room) || !party.jwk) party.room = '';
 party.limit = Math.min(5, Math.max(1, Math.round(+party.limit) || 2));
 if (!Array.isArray(party.x)) party.x = [];
 const saveParty = () => store.set('party', party);
-const relayBase = () => relayOk(S.set.relay) || RELAY;
+const relayBase = () => party.relay || relayOk(S.set.relay) || RELAY;
 let P = null, pubT = 0, lastPub = '', relaySt = 'off', qrFor = '', qrCode = '';
 const seenMsg = new Set(), rate = new Map();
 async function openParty() {
   if (!CRYPTO) { toast('Guests need Booth on a secure address: https, or localhost for a test.'); return; }
   const kp = await crypto.subtle.generateKey(ECDSA, true, ['sign', 'verify']);
   const pub = new Uint8Array(await crypto.subtle.exportKey('raw', kp.publicKey));
-  Object.assign(party, {room: b32(await sha(pub)).slice(0, 24), jwk: await crypto.subtle.exportKey('jwk', kp.privateKey), pub: b64(pub), seq: 0, last: '', at: Math.floor(Date.now() / 1000), paused: false, x: []});
+  Object.assign(party, {relay: '', room: b32(await sha(pub)).slice(0, 24), jwk: await crypto.subtle.exportKey('jwk', kp.privateKey), pub: b64(pub), seq: 0, last: '', at: Math.floor(Date.now() / 1000), paused: false, x: []});
   saveParty(); await connectParty(); renderInvite();
 }
 async function connectParty() {
   if (!party.room || !CRYPTO) return;
   try {
     const priv = await crypto.subtle.importKey('jwk', party.jwk, ECDSA, false, ['sign']);
+    party.relay = relayOk(party.relay) || relayOk(S.set.relay) || RELAY;
+    saveParty();
     P = {ch: await channel(party.room), priv, relay: Relay(relayBase()), incoming: 'wait', outgoing: 'wait'};
     relaySt = 'wait'; renderInvite();
-    P.sub = P.relay.sub(P.ch.tq, party.last || party.at, onGuest, st => setRelayDirection('incoming', st));
+    P.sub = subscribeRequests(P);
     lastPub = ''; publishSoon(500);
   } catch { party.room = ''; saveParty(); P = null; renderInvite(); toast('Couldn’t restore the party. Open it again.'); }
+}
+function subscribeRequests(p) {
+  return p.relay.sub(p.ch.tq, party.last || party.at, onGuest, st => setRelayDirection('incoming', st));
+}
+function retryParty() {
+  if (!P || !['down', 'denied'].includes(relaySt)) return;
+  P.sub.close();
+  setRelayDirection('incoming', 'wait');
+  P.sub = subscribeRequests(P);
+  if (P.outgoing === 'down' || P.outgoing === 'denied') {
+    clearTimeout(pubT); pubT = 0;
+    setRelayDirection('outgoing', 'wait');
+    publishSoon(100);
+  }
 }
 async function closeParty() {
   const p = P; clearTimeout(pubT); pubT = 0;
   if (p) { await publishNow(true); p.sub.close(); clearTimeout(pubT); pubT = 0; }
-  P = null; Object.assign(party, {room: '', jwk: null, pub: '', last: '', x: []}); saveParty();
+  P = null; Object.assign(party, {room: '', relay: '', jwk: null, pub: '', last: '', x: []}); saveParty();
   seenMsg.clear(); rate.clear(); lastPub = ''; setRelay('off');
 }
 function setRelayDirection(direction, state) {
   P[direction] = state;
   const {incoming, outgoing} = P;
-  if (outgoing === 'limit') return setRelay('limit');
+  if (outgoing === 'limit' || outgoing === 'denied') return setRelay(outgoing);
   if (incoming === 'down' || outgoing === 'down') return setRelay('down');
   setRelay(incoming === 'ok' && outgoing === 'ok' ? 'ok' : 'wait');
 }
 function setRelay(st) {
   relaySt = st; renderInvite();
   const host = esc(relayBase().replace(/^https?:\/\//, ''));
-  setNote('relay', !party.room ? null : st === 'down' ? `<b>Guests can’t reach Booth right now.</b> The relay at ${host} isn’t answering. The music carries on, and Booth keeps trying.` : st === 'limit' ? `<b>The relay turned Booth away for now.</b> Its free limit is 250 messages a day per network. Guests may not see updates until it resets, or point Booth at your own relay in Settings.` : null, 'info');
+  setNote('relay', !party.room ? null : st === 'denied' ? `<b>${host} refused this host’s updates.</b> Change networks or use another relay in Settings.` : st === 'down' ? `<b>Guests can’t reach Booth right now.</b> The relay at ${host} isn’t answering. The music carries on, and Booth keeps trying.` : st === 'limit' ? `<b>The relay turned Booth away for now.</b> Its free limit is 250 messages a day per network. Guests may not see updates until it resets, or point Booth at your own relay in Settings.` : null, 'info');
 }
 /* a guest's request the host turned down, or a guest song the host removed: guests see why */
 const inflightReq = new Map();
@@ -1966,7 +1983,7 @@ function partyState() {
 /* at most one message every few seconds, and only when something changed: the relay counts every one */
 function publishSoon(ms = 3000) { if (invite.open) renderInvite(); if (P && !pubT) pubT = setTimeout(() => { pubT = 0; publishNow(); }, ms); }
 async function publishNow(closed) {
-  const p = P; if (!p) return;
+  const p = P; if (!p || p.outgoing === 'denied') return;
   const st = closed ? {v: 1, st: 'closed'} : partyState(), sig0 = JSON.stringify(st);
   if (!closed && sig0 === lastPub) return;
   lastPub = sig0; party.seq++; saveParty();
@@ -1981,7 +1998,14 @@ async function publishNow(closed) {
     if (removed.r) st.w.unshift([removed.r, st.up.length]);
   }
   try { await p.relay.pub(p.ch.ts, msg); if (P === p) setRelayDirection('outgoing', 'ok'); }
-  catch (e) { if (P !== p) return; lastPub = ''; setRelayDirection('outgoing', e.limit ? 'limit' : 'down'); pubT = setTimeout(() => { pubT = 0; publishNow(); }, e.limit ? 60000 : 15000); }
+  catch (e) {
+    if (P !== p || closed) return;
+    lastPub = '';
+    if (e.denied) return setRelayDirection('outgoing', 'denied');
+    setRelayDirection('outgoing', e.limit ? 'limit' : 'down');
+    clearTimeout(pubT);
+    pubT = setTimeout(() => { pubT = 0; publishNow(); }, e.limit ? 60000 : 15000);
+  }
 }
 const guestLink = () => {
   const u = new URL(location.href); u.search = ''; u.hash = '';
@@ -1996,12 +2020,17 @@ function renderInvite() {
   btn.setAttribute('aria-label', on ? 'Guests: the party is open' : 'Invite guests');
   $('#invRelay').textContent = relayBase().replace(/^https?:\/\//, '');
   if (!on) { qrFor = ''; $('#invQr').innerHTML = ''; $('#stQr').innerHTML = ''; return; }
+  const ready = relaySt === 'ok';
+  $('#invQr').hidden = $('#invShare').hidden = $('#stQr').hidden = !ready;
+  $('#invMatchNote').hidden = !ready;
+  $('#invRetry').hidden = relaySt !== 'down' && relaySt !== 'denied';
   const link = guestLink();
   if (qrFor !== link) { qrFor = link; qrCode = qrSvg(link); $('#invQr').innerHTML = qrCode; $('#stQr').innerHTML = qrCode; }
   $('#invLink').textContent = link.replace(/^https?:\/\//, '');
   $('#invPause').checked = party.paused; $('#invLimit').value = String(party.limit);
   const n = S.queue.filter(t => t.g && !t.err).length, waiting = (n ? ` ${n} guest song${n === 1 ? '' : 's'} waiting.` : '') + (hasYtApi() && !lookupLeft() ? ' Guest song search is used up for today, so guests paste links.' : '');
-  const [cls, msg] = relaySt === 'down' ? ['down', 'Can’t reach the relay. Trying again…'] : relaySt === 'limit' ? ['down', 'The relay’s free limit was reached. Guests may not get updates.'] : relaySt === 'wait' ? ['', 'Connecting…'] : party.paused ? ['ok', 'Paused. Guests can see what’s playing but can’t add songs.' + waiting] : ['ok', 'Open. Guests can add songs.' + waiting];
+  const [cls, msg] = relaySt === 'denied' ? ['down', 'Relay access denied. Try a different network or change the relay in Settings before opening a new party.']
+    : relaySt === 'down' ? ['down', P && P.outgoing === 'down' ? 'The relay did not confirm the room update. Check your network. Booth will retry.' : 'Booth can’t receive guest requests. Reconnecting…'] : relaySt === 'limit' ? ['down', 'The relay’s free limit was reached. Guests may not get updates.'] : relaySt === 'wait' ? ['', 'Connecting…'] : party.paused ? ['ok', 'Paused. Guests can see what’s playing but can’t add songs.' + waiting] : ['ok', 'Open. Guests can add songs.' + waiting];
   $('#invState').innerHTML = `<span class="dot ${cls}"></span>${esc(msg)}`;
   const mn = $('#invMatchNote');
   if (mn) mn.textContent = hasYtApi() ? 'Guests can search by song name or paste YouTube, Spotify and Apple Music links.' : 'Connect Google or add a YouTube key in Settings to let guests search by song name and paste Spotify or Apple Music links.';
@@ -2144,7 +2173,7 @@ async function guestAdd(text) {
   $('#gq').value = ''; $('#gFind').textContent = 'Find a song on YouTube Music'; $('#gFind').href = 'https://music.youtube.com/'; gMsg(''); renderGuest();
   const payload = {v: 1, k: 'add', g: G.g, r: q.r, n: G.n, h: await dropHash(q.z), ...(id ? {i: id} : r0 && r0.type === 'sp' ? {sp: r0.id} : r0 && r0.type === 'am' ? {am: r0.id, cc: r0.cc} : {q: qStr})};
   try { await gRelay.pub(gCh.tq, await seal(gCh, payload)); }
-  catch (e) { q.fail = e.limit ? 'The relay is busy. Try again in a minute.' : 'Couldn’t send it. Check your connection and try again.'; }
+  catch (e) { q.fail = e.denied ? 'The relay refused this request. Check your network or ask the host.' : e.limit ? 'The relay is busy. Try again in a minute.' : 'Couldn’t send it. Check your connection and try again.'; }
   if (!q.t) {
     if (id) { const m = {id, title: '', author: ''}; await oembed(m); q.t = q.t || plain(names(m).song, 80); }
     else if (r0 && r0.type === 'sp') { const m = await spotifyMeta(r0.id); if (m) q.t = q.t || m.track; }
@@ -2751,6 +2780,7 @@ $('#inviteBtn').addEventListener('click', () => { renderInvite(); if (!invite.op
 $('#invX').addEventListener('click', () => invite.close());
 invite.addEventListener('click', e => { if (e.target === invite) invite.close(); });
 $('#invOpen').addEventListener('click', async e => { const b = e.currentTarget; b.disabled = true; try { await openParty(); } finally { b.disabled = false; } });
+$('#invRetry').addEventListener('click', retryParty);
 $('#invCopy').addEventListener('click', () => copy(guestLink(), 'Guest link copied.'));
 $('#invPause').addEventListener('change', e => { party.paused = e.target.checked; saveParty(); renderInvite(); publishSoon(500); });
 $('#invLimit').addEventListener('change', e => { party.limit = Math.min(5, Math.max(1, +e.target.value || 2)); saveParty(); publishSoon(500); });
@@ -2780,7 +2810,10 @@ renderStyles(); renderFill(); renderGoogle(); renderLibrary(); updateHint(); app
 if (window.YT && YT.Player) initPlayers();
 renderInvite(); connectParty();
 }
-window.addEventListener('hashchange', () => { if (new URLSearchParams(location.hash.slice(1)).has('p') !== GUEST) location.reload(); });
+window.addEventListener('hashchange', () => {
+  const next = new URLSearchParams(location.hash.slice(1));
+  if (next.get('p') !== HASH.get('p') || (GUEST && next.get('r') !== HASH.get('r'))) location.reload();
+});
 window.__booth = {D, S, get live() { return live; }, get mixing() { return mixing; }, mixNow, addFromText, parseLink, party, applyTheme, curTheme, get ytAuth() { return ytAuth; }, get guest() { return GS; }};
 }
 </script>
