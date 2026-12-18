@@ -1948,7 +1948,9 @@ async function publishNow(closed) {
     const s = b64(new Uint8Array(await crypto.subtle.sign(SIG, p.priv, te.encode(d))));
     msg = await seal(p.ch, {k: party.pub, s, d});
     if (msg.length <= 4000 || !st.up || !st.up.length) break;
-    st.up.pop();
+    // Keep the guest's queue position when the song details do not fit.
+    const removed = st.up.pop();
+    if (removed.r) st.w.unshift([removed.r, st.up.length]);
   }
   try { await p.relay.pub(p.ch.ts, msg); if (P === p) setRelayDirection('outgoing', 'ok'); }
   catch (e) { if (P !== p) return; lastPub = ''; setRelayDirection('outgoing', e.limit ? 'limit' : 'down'); pubT = setTimeout(() => { pubT = 0; publishNow(); }, e.limit ? 60000 : 15000); }
@@ -2030,7 +2032,8 @@ function reqStatus(q) {
   if (q.drop) return ['gone', ''];
   if (q.seen) return ['done', 'Played'];
   if (q.fail) return ['no', q.fail];
-  return ['send', Date.now() - q.at > 20000 ? 'Not confirmed yet. The host’s screen may be asleep.' : (VALID.test(q.i || '') ? 'Sending…' : 'Finding on YouTube…')];
+  if (Date.now() - q.at > 20000) return ['unconfirmed', 'No confirmation yet. Check with the host.'];
+  return ['send', VALID.test(q.i || '') ? 'Sending…' : 'Finding on YouTube…'];
 }
 function hideGSuggest() { clearTimeout(gSugT); gSugSeq++; gSug = []; gSugIdx = -1; const ul = $('#gResults'); if (ul) { ul.hidden = true; ul.innerHTML = ''; } }
 function renderGSuggest(list) {
