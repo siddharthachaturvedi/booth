@@ -563,7 +563,7 @@ body.guest .top>button:not(#themeBtn),body.guest .notes,body.guest main:not(.gma
       <form class="set" id="relayf" autocomplete="off">
         <label for="relay">Guest relay</label>
         <div class="add"><input id="relay" type="text" inputmode="url" placeholder="https://ntfy.sh" spellcheck="false"><button class="btn" type="submit">Save</button></div>
-        <p class="sub" style="margin:0">Guests’ requests travel encrypted through this ntfy server. Leave it empty for the free public one, or use your own. Applies the next time you open the party.</p>
+        <p class="sub" style="margin:0">Leave blank for ntfy.sh, enter an HTTPS ntfy address, or use the Booth relay at wss://your-server/booth. Applies to the next party.</p>
       </form>
     </section>
   </div>
@@ -576,7 +576,7 @@ body.guest .top>button:not(#themeBtn),body.guest .notes,body.guest main:not(.gma
       <h3>Let guests add songs</h3>
       <p class="sub">Guests scan a code with their phone camera and search songs or paste links from YouTube Music, Spotify or Apple Music. No app, no sign-in. Each guest can have a couple of songs waiting, and theirs play before Booth’s Auto picks.</p>
       <div class="dbtns" style="margin-top:var(--s4)"><button class="btn go" type="button" id="invOpen">Open the party</button></div>
-      <p class="sub">Song requests and first names travel through <span id="invRelay">ntfy.sh</span>, a free public relay, encrypted so the relay can’t read them.</p>
+      <p class="sub">Song requests and first names travel through <span id="invRelay">ntfy.sh</span>. Booth encrypts them before sending.</p>
     </section>
     <div id="invOn" hidden>
       <section>
@@ -637,10 +637,11 @@ const uid = () => Math.random().toString(36).slice(2, 10);
 const safe = f => { try { return f(); } catch { return undefined; } };
 const VALID = /^[\w-]{11}$/;
 /* a relay address: https, or plain http on this machine for a local ntfy */
-const relayOk = s => { try { const u = new URL(String(s || '').trim()); return (u.protocol === 'https:' || (u.protocol === 'http:' && /^(localhost|127\.0\.0\.1|\[::1\])$/.test(u.hostname))) && !u.username && !u.password && !u.search && !u.hash ? (u.origin + u.pathname).replace(/\/+$/, '') : ''; } catch { return ''; } };
+const relayOk = s => { try { const u = new URL(String(s || '').trim()); return (u.protocol === 'https:' || u.protocol === 'wss:' || (['http:', 'ws:'].includes(u.protocol) && /^(localhost|127\.0\.0\.1|\[::1\])$/.test(u.hostname))) && !u.username && !u.password && !u.search && !u.hash ? (u.origin + u.pathname).replace(/\/+$/, '') : ''; } catch { return ''; } };
 /* guest mode: the invite link is this page with #p=<room>, and &r=<relay> when the host uses another relay */
 const HASH = new URLSearchParams(location.hash.slice(1)), GUEST = HASH.has('p');
 const ROOM = GUEST && /^[0-9a-z]{24}$/.test((HASH.get('p') || '').replace(/-/g, '')) ? HASH.get('p').replace(/-/g, '') : '';
+const isManaged = url => /^wss?:/.test(url);
 const RELAY = 'https://ntfy.sh', GRELAY = relayOk(HASH.get('r')) || RELAY;
 /* first names and titles from other people: no control or direction characters, collapsed spaces, capped */
 const plain = (s, n) => typeof s === 'string' ? s.replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff]/g, '').replace(/\s+/g, ' ').trim().slice(0, n) : '';
@@ -1827,6 +1828,111 @@ const Relay = base => ({
   }
 });
 
+// Managed rooms use the same encrypted payloads as ntfy. Only the host can publish snapshots.
+function managedRelay(base, channelId, host) {
+  const pending = new Map();
+  let socket, ready = false, ended = false;
+  const key = host ? party.hostKey : G.sessionKey;
+  const post = frame => socket.send(JSON.stringify(frame));
+
+  function pub(topic, body, options = {}) {
+    if (ended) return Promise.reject(new Error('Room closed'));
+    const id = options.id || rnd(24);
+    const frame = host ? {type: 'state', id, body, seq: options.seq, closed: !!options.closed}
+                       : {type: 'request', id, body};
+    return new Promise((resolve, reject) => {
+      const timeout = setTimeout(() => {
+        pending.delete(id);
+        reject(new Error('Relay timeout'));
+      }, 10000);
+      pending.set(id, {frame, finish(error) {
+        clearTimeout(timeout); pending.delete(id);
+        if (error) reject(error); else resolve();
+      }});
+      if (ready && socket.readyState === WebSocket.OPEN) post(frame);
+    });
+  }
+
+  function sub(topic, since, onMessage, onState) {
+    let retry, heartbeat, timeout, delay = 500;
+    const events = new AbortController();
+    ended = false;
+    function disconnect() {
+      ready = false;
+      clearTimeout(retry); clearTimeout(timeout); clearInterval(heartbeat);
+      if (socket) { socket.close(); socket = null; }
+    }
+    function close() {
+      ended = true;
+      events.abort(); disconnect();
+      for (const item of pending.values()) item.finish(new Error('Room closed'));
+    }
+    function reconnect() {
+      disconnect(); onState('down');
+      retry = setTimeout(connect, delay);
+      delay = Math.min(delay * 2, 15000);
+    }
+    function connect() {
+      const ws = new WebSocket(base + '/' + channelId);
+      socket = ws;
+      timeout = setTimeout(reconnect, 10000);
+      ws.onopen = () => {
+        if (ws !== socket) return;
+        post({type: 'hello', role: host ? 'host' : 'guest', key, create: host && !party.registered});
+      };
+      ws.onmessage = async event => {
+        if (ws !== socket) return;
+        if (event.data === 'pong') { clearTimeout(timeout); return; }
+        let m;
+        try { m = JSON.parse(event.data); } catch { return; }
+        if (!m || typeof m.type !== 'string') return;
+        if (m.type === 'ready' && !ready) {
+          clearTimeout(timeout); ready = true; delay = 500;
+          if (host && !party.registered) { party.registered = true; saveParty(); }
+          heartbeat = setInterval(() => {
+            if (ws.readyState !== WebSocket.OPEN) return reconnect();
+            ws.send('ping'); timeout = setTimeout(reconnect, 10000);
+          }, 30000);
+          onState('ok');
+          for (const item of pending.values()) post(item.frame);
+        } else if (m.type === 'stored' || m.type === 'limit') {
+          pending.get(m.id)?.finish(m.type === 'limit' ? Object.assign(new Error('Busy'), {limit: true}) : null);
+        } else if (host && m.type === 'request') {
+          try {
+            await onMessage(m.body, m.id);
+            if (ws === socket && ws.readyState === WebSocket.OPEN) post({type: 'received', id: m.id});
+          } catch {
+            if (ws === socket) reconnect();
+          }
+        } else if (!host && m.type === 'state') {
+          await onMessage(m.body);
+        } else if (!host && m.type === 'received') {
+          const q = G.reqs.find(q => q.delivery === m.id);
+          if (q) { q.received = true; delete q.fail; saveG(); renderGuest(); }
+        }
+      };
+      ws.onclose = e => {
+        if (ws !== socket) return;
+        if ([4003, 4004, 4009, 1008].includes(e.code)) {
+          close();
+          if (!host && e.code === 4004) GS.st = 'closed';
+          onState('ended');
+        } else reconnect();
+      };
+    }
+    const resume = e => {
+      if (document.hidden || (e.type === 'pageshow' && !e.persisted)) return;
+      disconnect(); onState('wait'); retry = setTimeout(connect, 150);
+    };
+    window.addEventListener('online', resume, {signal: events.signal});
+    window.addEventListener('pageshow', resume, {signal: events.signal});
+    document.addEventListener('visibilitychange', resume, {signal: events.signal});
+    connect();
+    return {close};
+  }
+  return {pub, sub};
+}
+
 /* host side */
 const party = Object.assign({room: '', jwk: null, pub: '', seq: 0, last: '', at: 0, paused: false, limit: 2, x: []}, store.get('party', {}) || {});
 if (!/^[0-9a-z]{24}$/.test(party.room) || !party.jwk) party.room = '';
@@ -1840,7 +1946,7 @@ async function openParty() {
   if (!CRYPTO) { toast('Guests need Booth on a secure address: https, or localhost for a test.'); return; }
   const kp = await crypto.subtle.generateKey(ECDSA, true, ['sign', 'verify']);
   const pub = new Uint8Array(await crypto.subtle.exportKey('raw', kp.publicKey));
-  Object.assign(party, {relay: '', room: b32(await sha(pub)).slice(0, 24), jwk: await crypto.subtle.exportKey('jwk', kp.privateKey), pub: b64(pub), seq: 0, last: '', at: Math.floor(Date.now() / 1000), paused: false, x: []});
+  Object.assign(party, {hostKey: '', registered: false, relay: '', room: b32(await sha(pub)).slice(0, 24), jwk: await crypto.subtle.exportKey('jwk', kp.privateKey), pub: b64(pub), seq: 0, last: '', at: Math.floor(Date.now() / 1000), paused: false, x: []});
   saveParty(); await connectParty(); renderInvite();
 }
 async function connectParty() {
@@ -1848,15 +1954,33 @@ async function connectParty() {
   try {
     const priv = await crypto.subtle.importKey('jwk', party.jwk, ECDSA, false, ['sign']);
     party.relay = relayOk(party.relay) || relayOk(S.set.relay) || RELAY;
+    const managed = isManaged(party.relay);
+    if (managed && !party.hostKey) party.hostKey = rnd(32);
     saveParty();
-    P = {ch: await channel(party.room), priv, relay: Relay(relayBase()), incoming: 'wait', outgoing: 'wait'};
+    const ch = await channel(party.room);
+    const relay = managed ? managedRelay(party.relay, ch.tq, true) : Relay(party.relay);
+    P = {ch, priv, relay, managed, processing: new Map(), incoming: 'wait', outgoing: 'wait'};
     relaySt = 'wait'; renderInvite();
     P.sub = subscribeRequests(P);
     lastPub = ''; publishSoon(500);
   } catch { party.room = ''; saveParty(); P = null; renderInvite(); toast('Couldn’t restore the party. Open it again.'); }
 }
 function subscribeRequests(p) {
-  return p.relay.sub(p.ch.tq, party.last || party.at, onGuest, st => setRelayDirection('incoming', st));
+  function receive(text, id) {
+    if (!p.managed) return onGuest(text, id);
+    if (!p.processing.has(id)) {
+      // A reconnect may replay an envelope while its song lookup is still running.
+      const task = onGuest(text, id).then(() => {
+        if (p === P) store.set('queue', S.queue);
+      }).catch(error => {
+        seenMsg.delete(id);
+        throw error;
+      }).finally(() => p.processing.delete(id));
+      p.processing.set(id, task);
+    }
+    return p.processing.get(id);
+  }
+  return p.relay.sub(p.ch.tq, party.last || party.at, receive, st => setRelayDirection('incoming', st));
 }
 function retryParty() {
   if (!P || !['down', 'denied'].includes(relaySt)) return;
@@ -1872,12 +1996,13 @@ function retryParty() {
 async function closeParty() {
   const p = P; clearTimeout(pubT); pubT = 0;
   if (p) { await publishNow(true); p.sub.close(); clearTimeout(pubT); pubT = 0; }
-  P = null; Object.assign(party, {room: '', relay: '', jwk: null, pub: '', last: '', x: []}); saveParty();
+  P = null; Object.assign(party, {room: '', relay: '', hostKey: '', registered: false, jwk: null, pub: '', last: '', x: []}); saveParty();
   seenMsg.clear(); rate.clear(); lastPub = ''; setRelay('off');
 }
 function setRelayDirection(direction, state) {
   P[direction] = state;
   const {incoming, outgoing} = P;
+  if (incoming === 'ended') return setRelay('ended');
   if (outgoing === 'limit' || outgoing === 'denied') return setRelay(outgoing);
   if (incoming === 'down' || outgoing === 'down') return setRelay('down');
   setRelay(incoming === 'ok' && outgoing === 'ok' ? 'ok' : 'wait');
@@ -1983,13 +2108,14 @@ function partyState() {
 /* at most one message every few seconds, and only when something changed: the relay counts every one */
 function publishSoon(ms = 3000) { if (invite.open) renderInvite(); if (P && !pubT) pubT = setTimeout(() => { pubT = 0; publishNow(); }, ms); }
 async function publishNow(closed) {
-  const p = P; if (!p || p.outgoing === 'denied') return;
+  const p = P; if (!p || p.incoming === 'ended' || p.outgoing === 'denied') return;
   const st = closed ? {v: 1, st: 'closed'} : partyState(), sig0 = JSON.stringify(st);
   if (!closed && sig0 === lastPub) return;
-  lastPub = sig0; party.seq++; saveParty();
+  lastPub = sig0;
+  const seq = ++party.seq; saveParty();
   let msg;
   for (;;) {
-    const d = JSON.stringify({...st, q: party.seq});
+    const d = JSON.stringify({...st, q: seq});
     const s = b64(new Uint8Array(await crypto.subtle.sign(SIG, p.priv, te.encode(d))));
     msg = await seal(p.ch, {k: party.pub, s, d});
     if (msg.length <= 4000 || !st.up || !st.up.length) break;
@@ -1997,7 +2123,7 @@ async function publishNow(closed) {
     const removed = st.up.pop();
     if (removed.r) st.w.unshift([removed.r, st.up.length]);
   }
-  try { await p.relay.pub(p.ch.ts, msg); if (P === p) setRelayDirection('outgoing', 'ok'); }
+  try { await p.relay.pub(p.ch.ts, msg, {seq, closed}); if (P === p) setRelayDirection('outgoing', 'ok'); }
   catch (e) {
     if (P !== p || closed) return;
     lastPub = '';
@@ -2029,7 +2155,8 @@ function renderInvite() {
   $('#invLink').textContent = link.replace(/^https?:\/\//, '');
   $('#invPause').checked = party.paused; $('#invLimit').value = String(party.limit);
   const n = S.queue.filter(t => t.g && !t.err).length, waiting = (n ? ` ${n} guest song${n === 1 ? '' : 's'} waiting.` : '') + (hasYtApi() && !lookupLeft() ? ' Guest song search is used up for today, so guests paste links.' : '');
-  const [cls, msg] = relaySt === 'denied' ? ['down', 'Relay access denied. Try a different network or change the relay in Settings before opening a new party.']
+  const [cls, msg] = relaySt === 'ended' ? ['down', 'This host session ended. Close the party here to start a new one.']
+    : relaySt === 'denied' ? ['down', 'Relay access denied. Try a different network or change the relay in Settings before opening a new party.']
     : relaySt === 'down' ? ['down', P && P.outgoing === 'down' ? 'The relay did not confirm the room update. Check your network. Booth will retry.' : 'Booth can’t receive guest requests. Reconnecting…'] : relaySt === 'limit' ? ['down', 'The relay’s free limit was reached. Guests may not get updates.'] : relaySt === 'wait' ? ['', 'Connecting…'] : party.paused ? ['ok', 'Paused. Guests can see what’s playing but can’t add songs.' + waiting] : ['ok', 'Open. Guests can add songs.' + waiting];
   $('#invState').innerHTML = `<span class="dot ${cls}"></span>${esc(msg)}`;
   const mn = $('#invMatchNote');
@@ -2049,12 +2176,14 @@ async function guestBoot() {
   $('#gmain').hidden = false;
   if (!GID.test(G.g)) G.g = CRYPTO ? rnd(16) : '';
   G.n = plain(G.n, 20);
-  if (G.room !== ROOM || !Array.isArray(G.reqs)) { G.room = ROOM; G.reqs = []; }
+  if (G.room !== ROOM || !Array.isArray(G.reqs)) { G.room = ROOM; G.reqs = []; delete G.sessionKey; }
   G.reqs = G.reqs.filter(q => q && RID.test(q.r) && (VALID.test(q.i || '') || q.q || q.sp || q.am)).slice(0, 20); saveG();
   $('#gName').value = G.n; $('#gHint').innerHTML = T.gHint[PLAT];
   if (!ROOM) { gConn = 'link'; renderGuest(); return; }
   if (!CRYPTO) { gConn = 'secure'; renderGuest(); return; }
-  gCh = await channel(ROOM); gRelay = Relay(GRELAY);
+  gCh = await channel(ROOM);
+  if (isManaged(GRELAY) && !G.sessionKey) { G.sessionKey = rnd(32); saveG(); }
+  gRelay = isManaged(GRELAY) ? managedRelay(GRELAY, gCh.tq, false) : Relay(GRELAY);
   let trusted = '', key = null;
   const sub = gRelay.sub(gCh.ts, 'all', async text => {
     const o = await unseal(gCh, text);
@@ -2099,7 +2228,11 @@ function reqStatus(q) {
   if (GS.x.has(q.r)) return ['no', WHY[GS.x.get(q.r)]];
   if (q.drop) return ['gone', ''];
   if (q.seen) return ['done', 'Played'];
+  if (q.received) return Date.now() - q.at > 20000
+    ? ['unconfirmed', 'Received by host. Queue position unknown.']
+    : ['send', 'Received by host'];
   if (q.fail) return ['no', q.fail];
+  if (q.stored && Date.now() - q.at <= 20000) return ['send', 'Waiting for host…'];
   if (Date.now() - q.at > 20000) return ['unconfirmed', 'No confirmation yet. Check with the host.'];
   return ['send', VALID.test(q.i || '') ? 'Sending…' : 'Finding on YouTube…'];
 }
@@ -2135,6 +2268,7 @@ function renderGuest() {
   const lost = GS.q === 0 && Date.now() - gStart > 10000;
   txt($('#gConn'), gConn === 'link' ? 'This link isn’t complete. Scan the code on the host’s screen again.'
     : gConn === 'secure' ? 'This page needs a secure address (https). Scan the code on the host’s screen again.'
+    : gConn === 'ended' ? 'This session ended. Ask the host for a new invite.'
     : gConn === 'down' ? 'Can’t reach the party right now. Trying again…'
     : lost ? 'Can’t find this party. It may have ended, or the link is incomplete.'
     : GS.st === 'paused' ? 'The host has paused requests for now.'
@@ -2169,10 +2303,14 @@ async function guestAdd(text) {
   gLast = Date.now();
   const qStr = !r0 ? plain(v, 80) : '';
   const q = {r: rnd(8), z: rnd(16), i: id, q: qStr, sp: r0 && r0.type === 'sp' ? r0.id : '', am: r0 && r0.type === 'am' ? r0.id : '', at: Date.now(), t: qStr, seen: ''};
+  if (isManaged(GRELAY)) q.delivery = rnd(24);
   G.reqs.unshift(q); G.reqs = G.reqs.slice(0, 20); saveG();
   $('#gq').value = ''; $('#gFind').textContent = 'Find a song on YouTube Music'; $('#gFind').href = 'https://music.youtube.com/'; gMsg(''); renderGuest();
   const payload = {v: 1, k: 'add', g: G.g, r: q.r, n: G.n, h: await dropHash(q.z), ...(id ? {i: id} : r0 && r0.type === 'sp' ? {sp: r0.id} : r0 && r0.type === 'am' ? {am: r0.id, cc: r0.cc} : {q: qStr})};
-  try { await gRelay.pub(gCh.tq, await seal(gCh, payload)); }
+  try {
+    await gRelay.pub(gCh.tq, await seal(gCh, payload), {id: q.delivery});
+    if (q.delivery) { q.stored = true; saveG(); renderGuest(); }
+  }
   catch (e) { q.fail = e.denied ? 'The relay refused this request. Check your network or ask the host.' : e.limit ? 'The relay is busy. Try again in a minute.' : 'Couldn’t send it. Check your connection and try again.'; }
   if (!q.t) {
     if (id) { const m = {id, title: '', author: ''}; await oembed(m); q.t = q.t || plain(names(m).song, 80); }
@@ -2788,7 +2926,8 @@ $('#invClose').addEventListener('click', e => twice(e.currentTarget, 'Tap again 
 $('#relayf').addEventListener('submit', e => {
   e.preventDefault();
   const v = $('#relay').value.trim(), ok = relayOk(v);
-  if (v && !ok) { toast('Use an https address, like https://ntfy.sh.'); return; }
+  if (v && !ok) { toast('Use HTTPS for ntfy or WSS for the Booth relay.'); return; }
+  if (isManaged(ok) && new URL(ok).pathname !== '/booth') { toast('Use the Booth relay address ending in /booth.'); return; }
   S.set.relay = ok && ok !== RELAY ? ok : ''; $('#relay').value = S.set.relay; save(); renderInvite();
   toast(S.set.relay ? 'Saved. The next party uses this relay.' : 'Saved. Guests use ntfy.sh.');
 });

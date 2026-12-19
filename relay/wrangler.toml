@@ -1,0 +1,14 @@
+name = "booth-relay"
+main = "worker.mjs"
+compatibility_date = "2026-03-01"
+
+[vars]
+BOOTH_ORIGINS = "http://127.0.0.1:8090,http://localhost:8090"
+
+[[durable_objects.bindings]]
+name = "ROOMS"
+class_name = "PartyRoom"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["PartyRoom"]
