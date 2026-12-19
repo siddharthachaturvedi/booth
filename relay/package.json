@@ -5,6 +5,7 @@
   "scripts": {
     "test": "node --test test.mjs",
     "test:browser": "node browser.mjs",
+    "test:together": "node together.mjs",
     "start": "node local.mjs"
   },
   "devDependencies": {

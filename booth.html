@@ -342,6 +342,7 @@ body.stage.awake .stagectl,body.stage.blank .stagectl,body.stage .stagectl:focus
 .dot.ok{background:var(--ink)}.dot.down{background:var(--bad)}
 .sbody .sub+.sub,.sbody .dbtns+.sub{margin-top:var(--s3)}
 .sbody p.sub{margin-bottom:0}
+.th.sleeve,#gTh.sleeve{content:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='90'%3E%3Ccircle cx='80' cy='45' r='37' fill='%231a1922'/%3E%3Ccircle cx='80' cy='45' r='25' fill='none' stroke='%23ffffff' stroke-opacity='.25'/%3E%3Ccircle cx='80' cy='45' r='14' fill='%23ffd21c'/%3E%3Ccircle cx='80' cy='45' r='4'/%3E%3C/svg%3E");background:linear-gradient(130deg,hsl(var(--hue) 75% 67%),hsl(calc(var(--hue) + 60) 80% 77%))}
 .gmain{display:grid;grid-template-columns:minmax(0,1fr);grid-template-areas:none;gap:var(--s4);width:100%;max-width:560px;margin:0 auto;padding:0 var(--s4) var(--s7)}
 .gnow{display:grid;grid-template-columns:112px minmax(0,1fr);gap:var(--s4);align-items:center;padding:var(--s2) 0 var(--s3)}
 .gnow:has(img[hidden]){grid-template-columns:minmax(0,1fr)}
@@ -357,6 +358,20 @@ body.stage.awake .stagectl,body.stage.blank .stagectl,body.stage .stagectl:focus
 .gmsg{margin:0;font-size:var(--t-s)}
 .gmsg:empty{display:none}
 .gmsg.bad{color:var(--bad)}
+#togetherOption{margin-bottom:var(--s5)}
+#spotlight{border-radius:var(--r-m);padding:var(--s3) var(--s4);background:var(--go);color:var(--go-ink);font-size:var(--t-s);font-weight:700}
+#spotlight::before{content:"♪";margin-right:var(--s2);font-size:var(--t-m)}
+#gUp .row .acts,#gMine .row .acts{opacity:1}
+.heart{min-height:44px;min-width:56px;padding:0 10px;border:1px solid var(--line2);border-radius:24px;background:var(--bg);font-variant-numeric:tabular-nums;font-size:var(--t-s);font-weight:650;color:var(--ink)}
+.heart span{display:inline-block;font-size:19px;margin-right:5px;vertical-align:-1px}
+.heart[aria-pressed=true]{background:var(--go);color:var(--go-ink);border-color:transparent}
+.heart:disabled{cursor:default}
+.heart.own{background:transparent;border-color:transparent;color:var(--mute);opacity:1}
+.heart[aria-busy=true]{border-style:dashed;opacity:.7}
+@media (prefers-reduced-motion:no-preference){
+  .heart.pop span{animation:pulseHeart .42s ease-out}
+  @keyframes pulseHeart{40%{transform:scale(1.45) rotate(-10deg)}}
+}
 .gover{display:grid;gap:var(--s2);max-width:560px;margin:12vh auto 0;padding:0 var(--s4)}
 .gover h1{font-size:var(--t-xl);font-stretch:var(--wide);line-height:1.12}
 body.guest .top>button:not(#themeBtn),body.guest .notes,body.guest main:not(.gmain),body.guest .stagebar,body.guest .stagectl{display:none}
@@ -581,13 +596,15 @@ body.guest .top>button:not(#themeBtn),body.guest .notes,body.guest main:not(.gma
     <div id="invOn" hidden>
       <section>
         <div class="invq" id="invQr"></div>
+        <a id="invPreview" class="btn go" target="_blank" rel="noopener" hidden>Try as a guest ↗</a>
         <div class="invlink" id="invShare"><code id="invLink"></code><button class="btn sm" type="button" id="invCopy">Copy link</button></div>
         <p class="sub" id="invState" aria-live="polite"></p>
         <button class="btn sm" type="button" id="invRetry" hidden>Retry connection</button>
         <p class="sub" id="invMatchNote"></p>
-        <p class="sub" id="invLocal" hidden>This page is on a local address, so guests’ phones can’t open the link. Put Booth on GitHub Pages and invite from there.</p>
+        <p class="sub" id="invLocal" hidden>Local rehearsal. Open the link in a separate browser profile on this computer. Phones need a public HTTPS link and a reachable relay.</p>
       </section>
       <section>
+        <label class="sw" id="togetherOption" hidden><input type="checkbox" id="invTogether"><span class="knob"></span><span><b>Play together</b><small>Give everyone a turn. Hearts break ties. Move a song to keep it in place.</small></span></label>
         <label class="sw"><input type="checkbox" id="invPause"><span class="knob"></span><span><b>Pause requests</b><small>Guests still see what’s playing and what’s next</small></span></label>
         <div class="set" style="margin-top:var(--s5)"><label for="invLimit">Songs each guest can have waiting</label><select id="invLimit"><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option></select></div>
       </section>
@@ -610,8 +627,9 @@ body.guest .top>button:not(#themeBtn),body.guest .notes,body.guest main:not(.gma
     <p class="hint" id="gHint"></p>
     <div class="dbtns"><a class="btn" id="gFind" href="https://music.youtube.com/" target="_blank" rel="noopener">Find a song on YouTube Music</a></div>
   </section>
+  <div id="spotlight" role="status" hidden></div>
   <section class="gcard" id="gMineCard" hidden><h2>Your songs</h2><ol class="list" id="gMine"></ol></section>
-  <section class="gcard"><h2>Coming up</h2><ol class="list" id="gUp"></ol></section>
+  <section class="gcard"><h2 id="upTitle">Coming up</h2><p class="hint" id="heartHint" hidden></p><p class="gmsg" role="status" id="heartNote"></p><ol class="list" id="gUp"></ol></section>
   <p class="sub" id="gConn" aria-live="polite"></p>
 </main>
 <div class="gover" id="gOver" hidden><h1>The party is over</h1><p class="sub">The host closed requests. Thanks for the songs.</p></div>
@@ -642,11 +660,22 @@ const relayOk = s => { try { const u = new URL(String(s || '').trim()); return (
 const HASH = new URLSearchParams(location.hash.slice(1)), GUEST = HASH.has('p');
 const ROOM = GUEST && /^[0-9a-z]{24}$/.test((HASH.get('p') || '').replace(/-/g, '')) ? HASH.get('p').replace(/-/g, '') : '';
 const isManaged = url => /^wss?:/.test(url);
-const RELAY = 'https://ntfy.sh', GRELAY = relayOk(HASH.get('r')) || RELAY;
+const RELAY = relayOk(document.querySelector('meta[name="booth-relay"]')?.content) || 'https://ntfy.sh', GRELAY = relayOk(HASH.get('r')) || RELAY;
 /* first names and titles from other people: no control or direction characters, collapsed spaces, capped */
 const plain = (s, n) => typeof s === 'string' ? s.replace(/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff]/g, '').replace(/\s+/g, ' ').trim().slice(0, n) : '';
 const IOS = /iP(hone|od|ad)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 const thumb = id => VALID.test(id) ? `https://i.ytimg.com/vi/${id}/mqdefault.jpg` : '';
+// Keep an album tile when the network blocks thumbnail requests.
+document.addEventListener('error', e => {
+  const img = e.target;
+  if (!(img instanceof HTMLImageElement) || !img.matches('img.th, #gTh') || !img.src.startsWith('https://i.ytimg.com/')) return;
+  const hue = [...img.src].reduce((v,c) => (v * 31 + c.charCodeAt(0)) % 360, 0);
+  img.style.setProperty('--hue', hue);
+  img.classList.add('sleeve');
+}, true);
+document.addEventListener('load', e => {
+  if (e.target instanceof HTMLImageElement) e.target.classList.remove('sleeve');
+}, true);
 const clean = s => String(s || '').replace(/\s*[(\[][^)\]]*\b(official|lyrics?|visuali[sz]er|audio|video|hd|4k|remaster(ed)?)\b[^)\]]*[)\]]/gi, '').replace(/\s{2,}/g, ' ').trim();
 const cleanA = s => String(s || '').replace(/\s*-\s*Topic$/i, '').replace(/VEVO$/, '').trim();
 const cover = id => VALID.test(id) ? `https://i.ytimg.com/vi/${id}/hqdefault.jpg` : '';
@@ -941,7 +970,7 @@ function dropFromQueue(u) {
   const [t] = S.queue.splice(i, 1);
   if (t.auto) passed.add(t.id);
   if (t.r) refuse(t.r, 'rm');
-  save(); renderQueue(); syncStandby();
+  balanceQueue(); save(); renderQueue(); syncStandby();
   toast(T.removed(short(t)), {label: T.undo, fn: () => {
     if (S.queue.some(q => q.u === t.u)) return;
     if (t.r) party.x = party.x.filter(e => e[0] !== t.r);
@@ -976,7 +1005,7 @@ function startFirst() {
   if (!t) { toast('Add a song first. Paste a link anywhere on the page.'); return; }
   if (d.t !== t || d.loaded !== t.id) cueDeck(k, t);
   removeFromQueue(t.u);
-  live = k; d.gain = 1; setFader(0);
+  live = k; tookTurn(t); balanceQueue(); d.gain = 1; setFader(0);
   startDeck(k);
   requestWake(); syncStandby(); render();
 }
@@ -1021,7 +1050,7 @@ function finish() {
   last = df.t && !df.t.err && dt.t ? {from: m.from, to: m.to, ft: df.t, tt: dt.t, at: m.at || 0, key: m.key} : null;
   pin = null; manualAt = 0;
   df.t = null;
-  live = m.to; setFader(live === 'A' ? 0 : 1);
+  live = m.to; tookTurn(m.t); balanceQueue(); setFader(live === 'A' ? 0 : 1);
   syncStandby(); render();
 }
 function fail(m, msg) {
@@ -1116,6 +1145,7 @@ function initPlayers() {
 }
 function onState(k, s) {
   const d = D[k]; d.st = s;
+  if (k === live && together()) publishSoon();
   if (s === 1 || s === 5) refreshVol(d);
   if ((s === 1 || s === 5) && d.t && !d.t.title) {
     const v = safe(() => d.p.getVideoData());
@@ -1766,8 +1796,8 @@ async function seal(ch, obj) {
   const out = new Uint8Array(12 + ct.length); out.set(iv); out.set(ct, 12); return b64(out);
 }
 /* anything from the relay: capped, decrypted and parsed into a plain object, or null */
-async function unseal(ch, s) {
-  if (typeof s !== 'string' || s.length < 40 || s.length > 4096 || !/^[\w-]+$/.test(s)) return null;
+async function unseal(ch, s, max = 4096) {
+  if (typeof s !== 'string' || s.length < 40 || s.length > max || !/^[\w-]+$/.test(s)) return null;
   try {
     const u = unb64(s), o = JSON.parse(td.decode(await crypto.subtle.decrypt({name: 'AES-GCM', iv: u.slice(0, 12)}, ch.key, u.slice(12))));
     return o && typeof o === 'object' && !Array.isArray(o) ? o : null;
@@ -1888,6 +1918,7 @@ function managedRelay(base, channelId, host) {
         if (!m || typeof m.type !== 'string') return;
         if (m.type === 'ready' && !ready) {
           clearTimeout(timeout); ready = true; delay = 500;
+          if (!host) guestActor = GID.test(m.actor) ? m.actor : '';
           if (host && !party.registered) { party.registered = true; saveParty(); }
           heartbeat = setInterval(() => {
             if (ws.readyState !== WebSocket.OPEN) return reconnect();
@@ -1899,7 +1930,7 @@ function managedRelay(base, channelId, host) {
           pending.get(m.id)?.finish(m.type === 'limit' ? Object.assign(new Error('Busy'), {limit: true}) : null);
         } else if (host && m.type === 'request') {
           try {
-            await onMessage(m.body, m.id);
+            await onMessage(m.body, m.id, m.actor);
             if (ws === socket && ws.readyState === WebSocket.OPEN) post({type: 'received', id: m.id});
           } catch {
             if (ws === socket) reconnect();
@@ -1946,7 +1977,7 @@ async function openParty() {
   if (!CRYPTO) { toast('Guests need Booth on a secure address: https, or localhost for a test.'); return; }
   const kp = await crypto.subtle.generateKey(ECDSA, true, ['sign', 'verify']);
   const pub = new Uint8Array(await crypto.subtle.exportKey('raw', kp.publicKey));
-  Object.assign(party, {hostKey: '', registered: false, relay: '', room: b32(await sha(pub)).slice(0, 24), jwk: await crypto.subtle.exportKey('jwk', kp.privateKey), pub: b64(pub), seq: 0, last: '', at: Math.floor(Date.now() / 1000), paused: false, x: []});
+  Object.assign(party, {together: false, serial: 0, turns: {}, hostKey: '', registered: false, relay: '', room: b32(await sha(pub)).slice(0, 24), jwk: await crypto.subtle.exportKey('jwk', kp.privateKey), pub: b64(pub), seq: 0, last: '', at: Math.floor(Date.now() / 1000), paused: false, x: []});
   saveParty(); await connectParty(); renderInvite();
 }
 async function connectParty() {
@@ -1966,11 +1997,11 @@ async function connectParty() {
   } catch { party.room = ''; saveParty(); P = null; renderInvite(); toast('Couldn’t restore the party. Open it again.'); }
 }
 function subscribeRequests(p) {
-  function receive(text, id) {
+  function receive(text, id, actor) {
     if (!p.managed) return onGuest(text, id);
     if (!p.processing.has(id)) {
       // A reconnect may replay an envelope while its song lookup is still running.
-      const task = onGuest(text, id).then(() => {
+      const task = onGuest(text, id, actor).then(() => {
         if (p === P) store.set('queue', S.queue);
       }).catch(error => {
         seenMsg.delete(id);
@@ -1996,8 +2027,8 @@ function retryParty() {
 async function closeParty() {
   const p = P; clearTimeout(pubT); pubT = 0;
   if (p) { await publishNow(true); p.sub.close(); clearTimeout(pubT); pubT = 0; }
-  P = null; Object.assign(party, {room: '', relay: '', hostKey: '', registered: false, jwk: null, pub: '', last: '', x: []}); saveParty();
-  seenMsg.clear(); rate.clear(); lastPub = ''; setRelay('off');
+  P = null; Object.assign(party, {together: false, turns: {}, room: '', relay: '', hostKey: '', registered: false, jwk: null, pub: '', last: '', x: []}); saveParty();
+  seenMsg.clear(); rate.clear(); lastPub = ''; setRelay('off'); renderQueue();
 }
 function setRelayDirection(direction, state) {
   P[direction] = state;
@@ -2028,12 +2059,57 @@ function guestCount(g) {
   let inf = 0; for (const gg of inflightReq.values()) if (gg === g) inf++;
   return S.queue.filter(q => q.g === g && !q.err).length + inf;
 }
-async function onGuest(text, id) {
+const together = () => P?.managed && party.together;
+const thisRoom = t => !!t?.r && t.room === party.room;
+const hearts = t => t.hearts?.length || 0;
+const heartTag = async (actor, r) => b32(await sha('booth/heart/' + actor + '/' + r)).slice(0, 12);
+function tookTurn(t) {
+  if (!thisRoom(t) || !party.room) return;
+  party.turns ||= {};
+  party.turns[t.g] = (party.turns[t.g] || 0) + 1;
+  saveParty();
+}
+// Keep host slots and any song already in a transition. Balance turns before counting hearts.
+function balanceQueue() {
+  if (!together() || dragging || peek || pin || dragU) return;
+  const turns = {...party.turns};
+  const d = D[live], point = d?.t && mixPoint(d);
+  const locked = point?.dur && point.at - (safe(() => d.p.getCurrentTime()) || 0) < 15 ? nextUp() : null;
+  const count = t => { if (thisRoom(t)) turns[t.g] = (turns[t.g] || 0) + 1; };
+  if (mixing) count(mixing.t);
+  const movable = t => thisRoom(t) && !t.fixed && !t.err && t !== locked;
+  const pool = S.queue.filter(movable);
+  for (let i = 0; i < S.queue.length; i++) {
+    const t = S.queue[i];
+    if (t.err) continue;
+    if (movable(t)) {
+      pool.sort((a,b) => (turns[a.g] || 0) - (turns[b.g] || 0) || hearts(b) - hearts(a) || a.order - b.order);
+      S.queue[i] = pool.shift();
+    }
+    count(S.queue[i]);
+  }
+}
+function updateTogether() {
+  balanceQueue(); store.set('queue', S.queue); renderQueue(); syncStandby();
+}
+async function onGuest(text, id, actor) {
   const p = P; if (!p || seenMsg.has(id)) return;
   seenMsg.add(id); party.last = id; saveParty();
   const o = await unseal(p.ch, text); if (!o || P !== p) return;
-  const {g, r} = o;
-  if (o.v !== 1 || !GID.test(g) || !RID.test(r) || (o.k !== 'add' && o.k !== 'drop')) return;
+  const r = o.r, g = p.managed ? actor : o.g;
+  if (o.v !== 1 || typeof g !== 'string' || !GID.test(g) || typeof r !== 'string' || !RID.test(r)) return;
+  if (o.k === 'heart' && p.managed && typeof o.on === 'boolean') {
+    const tag = await heartTag(g, r);
+    if (P !== p || !together() || party.paused) return;
+    const t = S.queue.find(t => thisRoom(t) && !t.err && t.r === r && t.g !== g);
+    if (!t) return;
+    t.hearts ||= [];
+    if (o.on === t.hearts.includes(tag) || (o.on && t.hearts.length >= 64)) return;
+    if (o.on) t.hearts.push(tag);
+    else t.hearts = t.hearts.filter(v => v !== tag);
+    updateTogether(); return;
+  }
+  if (o.k !== 'add' && o.k !== 'drop') return;
   const now = Date.now(), hits = (rate.get(g) || []).filter(t => now - t < 60000);
   if (!rate.has(g) && rate.size > 300) for (const [k, v] of rate) if (!v.some(t => now - t < 60000)) rate.delete(k); // forget quiet guests, so made-up ids can't lock out new ones
   if (!rate.has(g) && rate.size > 300) return;
@@ -2041,7 +2117,7 @@ async function onGuest(text, id) {
   if (hits.length > 6) { if (o.k === 'add' && hits.length === 7) refuse(r, 'busy'); return; }
   if (o.k === 'drop') { // a guest can take back only their own waiting song: anyone with the link can read ids, so it takes the secret behind the add's hash
     const t = S.queue.find(q => q.r === r && q.g === g); if (!t || !t.h || typeof o.z !== 'string' || !/^[0-9a-z]{16}$/.test(o.z) || await dropHash(o.z) !== t.h || P !== p) return;
-    S.queue = S.queue.filter(q => q !== t); save(); renderQueue(); syncStandby(); return;
+    S.queue = S.queue.filter(q => q !== t); balanceQueue(); save(); renderQueue(); syncStandby(); return;
   }
   if (S.queue.some(q => q.r === r) || inflightReq.has(r)) return;
   const ytOkId = VALID.test(o.i || '');
@@ -2092,21 +2168,22 @@ async function onGuest(text, id) {
   /* the host fetches its own title: a guest can't name a song */
   S.queue = S.queue.filter(t => !(t.auto && t.id === vid));
   const t = {u: uid(), id: vid, title: preTitle, author: preAuthor, dur: preDur, g, r, by: plain(o.n, 20)};
+  if (p.managed) { t.room = party.room; t.order = party.serial = (party.serial || 0) + 1; saveParty(); }
   if (typeof o.h === 'string' && /^[0-9a-z]{26}$/.test(o.h)) t.h = o.h;
   let i = S.queue.length; while (i && S.queue[i - 1].auto) i--;
-  S.queue.splice(i, 0, t); save(); renderQueue(); syncStandby(); if (!t.title) fetchMeta([t]); else publishSoon(400);
+  S.queue.splice(i, 0, t); balanceQueue(); save(); renderQueue(); syncStandby(); if (!t.title) fetchMeta([t]); else publishSoon(400);
 }
 /* what guests see: now playing, the next few songs, where their songs stand, and why any were turned down */
 function partyState() {
-  const it = t => { const nm = names(t), o = {i: t.id, t: (nm.song || '').slice(0, 70), a: (nm.artist || '').slice(0, 40)}; if (t.g) { o.n = t.by || ''; o.r = t.r; } if (t.auto) o.x = 1; return o; };
+  const it = t => { const nm = names(t), o = {i: t.id, t: (nm.song || '').slice(0, 70), a: (nm.artist || '').slice(0, 40)}; if (t.g) { o.n = t.by || ''; o.r = t.r; } if (together() && thisRoom(t) && t !== mixing?.t && S.queue.includes(t)) o.h = t.hearts || []; if (t.auto) o.x = 1; return o; };
   const lt = live && D[live].t, all = (mixing && mixing.t ? [mixing.t] : []).concat(S.queue.filter(t => !t.err));
   const x = party.x.slice(), w = [];
   all.forEach((t, i) => { if (i >= 8 && t.r) w.push([t.r, i]); });
   S.queue.forEach(t => { if (t.r && t.err) { if (t.err === 'start') w.push([t.r, -1]); else x.unshift([t.r, 'err']); } });
-  return {v: 1, st: party.paused ? 'paused' : 'open', l: party.limit, s: guestSearch() ? 1 : 0, now: lt ? it(lt) : null, up: all.slice(0, 8).map(it), w: w.slice(0, 40), x: x.slice(0, 12)};
+  return {v: 1, together: together() || undefined, playing: together() && live && D[live].st === 1 || undefined, st: party.paused ? 'paused' : 'open', l: party.limit, s: guestSearch() ? 1 : 0, now: lt ? it(lt) : null, up: all.slice(0, 8).map(it), w: w.slice(0, 40), x: x.slice(0, 12)};
 }
 /* at most one message every few seconds, and only when something changed: the relay counts every one */
-function publishSoon(ms = 3000) { if (invite.open) renderInvite(); if (P && !pubT) pubT = setTimeout(() => { pubT = 0; publishNow(); }, ms); }
+function publishSoon(ms = 3000) { if (invite.open) renderInvite(); if (P && !pubT) pubT = setTimeout(() => { pubT = 0; publishNow(); }, P.managed ? Math.min(180, ms) : ms); }
 async function publishNow(closed) {
   const p = P; if (!p || p.incoming === 'ended' || p.outgoing === 'denied') return;
   const st = closed ? {v: 1, st: 'closed'} : partyState(), sig0 = JSON.stringify(st);
@@ -2118,7 +2195,7 @@ async function publishNow(closed) {
     const d = JSON.stringify({...st, q: seq});
     const s = b64(new Uint8Array(await crypto.subtle.sign(SIG, p.priv, te.encode(d))));
     msg = await seal(p.ch, {k: party.pub, s, d});
-    if (msg.length <= 4000 || !st.up || !st.up.length) break;
+    if (msg.length <= (p.managed ? 32768 : 4000) || !st.up || !st.up.length) break;
     // Keep the guest's queue position when the song details do not fit.
     const removed = st.up.pop();
     if (removed.r) st.w.unshift([removed.r, st.up.length]);
@@ -2136,7 +2213,7 @@ async function publishNow(closed) {
 const guestLink = () => {
   const u = new URL(location.href); u.search = ''; u.hash = '';
   if (u.pathname.endsWith('/')) u.pathname += 'booth.html';
-  return u.href + '#p=' + party.room.match(/.{4}/g).join('-') + (relayBase() !== RELAY ? '&r=' + encodeURIComponent(relayBase()) : '');
+  return u.href + '#p=' + party.room.match(/.{4}/g).join('-') + (relayBase() !== RELAY || isManaged(relayBase()) ? '&r=' + encodeURIComponent(relayBase()) : '');
 };
 function renderInvite() {
   if (GUEST) return;
@@ -2145,14 +2222,20 @@ function renderInvite() {
   btn.querySelector('.lbl').textContent = on ? 'Guests' : 'Invite';
   btn.setAttribute('aria-label', on ? 'Guests: the party is open' : 'Invite guests');
   $('#invRelay').textContent = relayBase().replace(/^https?:\/\//, '');
-  if (!on) { qrFor = ''; $('#invQr').innerHTML = ''; $('#stQr').innerHTML = ''; return; }
+  if (!on) { $('#invPreview').removeAttribute('href'); qrFor = ''; $('#invQr').innerHTML = ''; $('#stQr').innerHTML = ''; return; }
   const ready = relaySt === 'ok';
-  $('#invQr').hidden = $('#invShare').hidden = $('#stQr').hidden = !ready;
+  const rehearsal = location.hostname === '127.0.0.1' && !!document.querySelector('meta[name="booth-relay"]');
+  $('#invQr').hidden = $('#stQr').hidden = !ready || rehearsal;
+  $('#invShare').hidden = !ready;
+  $('#invPreview').hidden = !ready || !rehearsal;
   $('#invMatchNote').hidden = !ready;
   $('#invRetry').hidden = relaySt !== 'down' && relaySt !== 'denied';
   const link = guestLink();
-  if (qrFor !== link) { qrFor = link; qrCode = qrSvg(link); $('#invQr').innerHTML = qrCode; $('#stQr').innerHTML = qrCode; }
+  if (rehearsal) $('#invPreview').href = link;
+  if (!rehearsal && qrFor !== link) { qrFor = link; qrCode = qrSvg(link); $('#invQr').innerHTML = qrCode; $('#stQr').innerHTML = qrCode; }
   $('#invLink').textContent = link.replace(/^https?:\/\//, '');
+  $('#togetherOption').hidden = !P?.managed;
+  $('#invTogether').checked = !!party.together;
   $('#invPause').checked = party.paused; $('#invLimit').value = String(party.limit);
   const n = S.queue.filter(t => t.g && !t.err).length, waiting = (n ? ` ${n} guest song${n === 1 ? '' : 's'} waiting.` : '') + (hasYtApi() && !lookupLeft() ? ' Guest song search is used up for today, so guests paste links.' : '');
   const [cls, msg] = relaySt === 'ended' ? ['down', 'This host session ended. Close the party here to start a new one.']
@@ -2166,6 +2249,8 @@ function renderInvite() {
 
 /* guest side: a phone page with no players */
 const G = Object.assign({g: '', n: '', room: '', reqs: []}, store.get('guest', {}) || {});
+let guestActor = '';
+const heartPending = new Map();
 let GS = {q: 0, st: 'wait', l: 2, s: false, now: null, up: [], w: new Map(), x: new Map()}, gConn = 'wait', gCh = null, gRelay = null, gLast = 0, gStart = Date.now(), gSug = [], gSugIdx = -1, gSugSeq = 0, gSugT = 0;
 const saveG = () => store.set('guest', G);
 const WHY = {paused: 'The host paused requests before it arrived.', full: 'You already had the most songs waiting.', dup: 'That one was already waiting or playing.', busy: 'Too many requests at once. Try again in a minute.', rm: 'The host removed it.', err: 'YouTube won’t play this one outside its own app. Try another version.', nomatch: 'Couldn’t find a playable match on YouTube. Try pasting a YouTube link.', nolookup: 'The host hasn’t turned on song matching yet. Paste a YouTube link instead.', spent: 'Song search is used up for today. Paste a YouTube link instead.', searches: 'You’ve used your song searches. Paste a YouTube link instead.'};
@@ -2186,12 +2271,18 @@ async function guestBoot() {
   gRelay = isManaged(GRELAY) ? managedRelay(GRELAY, gCh.tq, false) : Relay(GRELAY);
   let trusted = '', key = null;
   const sub = gRelay.sub(gCh.ts, 'all', async text => {
-    const o = await unseal(gCh, text);
-    if (!o || typeof o.k !== 'string' || typeof o.s !== 'string' || typeof o.d !== 'string' || o.k.length > 100 || o.s.length > 100 || o.d.length > 4000) return;
+    const o = await unseal(gCh, text, isManaged(GRELAY) ? 32768 : 4096);
+    if (!o || typeof o.k !== 'string' || typeof o.s !== 'string' || typeof o.d !== 'string' || o.k.length > 100 || o.s.length > 100 || o.d.length > (isManaged(GRELAY) ? 24576 : 4000)) return;
     try {
       if (o.k !== trusted) { const raw = unb64(o.k); if (b32(await sha(raw)).slice(0, 24) !== ROOM) return; key = await crypto.subtle.importKey('raw', raw, ECDSA, false, ['verify']); trusted = o.k; }
       if (!await crypto.subtle.verify(SIG, key, unb64(o.s), te.encode(o.d))) return;
-      applyState(JSON.parse(o.d));
+      const d = JSON.parse(o.d);
+      if (d.together && guestActor && Array.isArray(d.up)) {
+        await Promise.all(d.up.slice(0, 8).map(async t => {
+          if (RID.test(t?.r) && Array.isArray(t.h)) t.mine = t.h.includes(await heartTag(guestActor, t.r));
+        }));
+      }
+      applyState(d);
       if (GS.st === 'closed') sub.close();
     } catch {}
   }, st => { gConn = st; renderGuest(); });
@@ -2206,9 +2297,10 @@ async function guestBoot() {
 function applyState(d) {
   if (!d || typeof d !== 'object' || d.v !== 1 || !Number.isInteger(d.q) || d.q <= GS.q || GS.st === 'closed') return;
   if (!['open', 'paused', 'closed'].includes(d.st)) return;
-  const item = o => o && typeof o === 'object' && VALID.test(o.i) ? {i: o.i, t: plain(o.t, 80), a: plain(o.a, 50), n: plain(o.n, 20), r: RID.test(o.r) ? o.r : '', g: typeof o.n === 'string', x: o.x === 1} : null;
+  const item = o => o && typeof o === 'object' && VALID.test(o.i) ? {i: o.i, t: plain(o.t, 80), a: plain(o.a, 50), n: plain(o.n, 20), r: RID.test(o.r) ? o.r : '', g: typeof o.n === 'string', x: o.x === 1,
+    count: Array.isArray(o.h) ? o.h.length : null, mine: !!o.mine} : null;
   const pairs = (a, ok) => new Map((Array.isArray(a) ? a.slice(0, 40) : []).filter(e => Array.isArray(e) && RID.test(e[0]) && ok(e[1])));
-  GS = {q: d.q, st: d.st, l: Number.isInteger(d.l) && d.l >= 1 && d.l <= 5 ? d.l : 2, s: d.s === 1, now: item(d.now),
+  GS = {q: d.q, st: d.st, together: !!guestActor && d.together === true, playing: d.playing === true, l: Number.isInteger(d.l) && d.l >= 1 && d.l <= 5 ? d.l : 2, s: d.s === 1, now: item(d.now),
     up: (Array.isArray(d.up) ? d.up.slice(0, 12) : []).map(item).filter(Boolean),
     w: pairs(d.w, v => Number.isInteger(v)), x: pairs(d.x, v => typeof v === 'string' && Object.hasOwn(WHY, v))};
   if (Date.now() - (gMsg.at || 0) > 4000) gMsg(''); // a note about an earlier try goes stale once the queue moves
@@ -2243,6 +2335,52 @@ function renderGSuggest(list) {
   ul.hidden = false;
   ul.innerHTML = list.map((s, i) => `<li class="srow" role="option" aria-selected="false" data-gsug="${i}">${IC.search}<span>${esc(s)}</span><small>${GS.s ? 'Add' : 'Find'}</small></li>`).join('');
 }
+function showHearts(own) {
+  const active = GS.together && GS.st === 'open' && gConn === 'ok';
+  const hint = $('#heartHint'), note = $('#heartNote'), spot = $('#spotlight');
+  txt($('#upTitle'), GS.together ? 'Play together' : 'Coming up');
+  hint.hidden = note.hidden = !GS.together;
+  txt(hint, GS.st === 'paused' ? 'Hearts are paused.' : 'Heart a friend’s pick. Everyone gets a turn. Hearts break ties.');
+  const first = GS.up[0], favorite = GS.up.find(u => own.has(u.r) && u.count);
+  const line = own.has(GS.now?.r) && GS.playing ? 'Your pick is playing!' : own.has(first?.r) ? 'Your pick is next!' + (first.count ? '  ♥ ' + first.count : '') :
+    favorite ? (favorite.count === 1 ? 'Someone loves your pick!' : favorite.count + ' hearts for your pick!') : '';
+  spot.hidden = !GS.together || !line;
+  txt(spot, line);
+  const pop = new Set();
+  for (const [r, pending] of heartPending) {
+    const u = GS.up.find(t => t.r === r);
+    if (!u || !GS.together || GS.st === 'paused' || u.mine === pending.on) {
+      txt(note, '');
+      clearTimeout(pending.timer); heartPending.delete(r);
+      if (u && u.mine === pending.on) {
+        if (u.mine) pop.add(r);
+        txt(note, u.mine ? 'Heart added.' : 'Heart removed.');
+      }
+    }
+  }
+  return u => {
+    if (!GS.together || !u.r || u.count === null) return '';
+    const mine = own.has(u.r), busy = heartPending.has(u.r);
+    const label = (mine ? 'Your pick' : u.mine ? 'Remove heart' : 'Add heart') + ' · ' + (u.t || 'Guest pick') + ' · ' + u.count;
+    return '<button type="button" class="heart' + (mine ? ' own' : '') + (pop.has(u.r) ? ' pop' : '') +
+      '" aria-label="' + esc(label) + '" aria-pressed="' + u.mine + '" data-vote="' + u.r + '" aria-busy="' + busy + '"' +
+      (!active || mine || busy ? ' disabled' : '') + '><span aria-hidden="true">' + (u.mine || mine && u.count ? '♥' : '♡') + '</span>' + u.count + '</button>';
+  };
+}
+async function vote(r) {
+  const t = GS.up.find(u => u.r === r);
+  if (!t || !GS.together || GS.st !== 'open' || gConn !== 'ok' || heartPending.has(r) || G.reqs.some(q => q.r === r)) return;
+  const pending = {on: !t.mine};
+  function failed(reason) {
+    if (heartPending.get(r) !== pending) return;
+    clearTimeout(pending.timer); heartPending.delete(r);
+    txt($('#heartNote'), reason); renderGuest();
+  }
+  pending.timer = setTimeout(() => failed('No confirmation yet. Check the count before trying again.'), 10000);
+  heartPending.set(r, pending); txt($('#heartNote'), 'Waiting for the host…'); renderGuest();
+  try { await gRelay.pub(gCh.tq, await seal(gCh, {v: 1, k: 'heart', r, on: pending.on})); }
+  catch (e) { failed(e.limit ? 'Give it a minute before sending more hearts.' : 'Couldn’t confirm your heart. Check the connection.'); }
+}
 function renderGuest() {
   const over = GS.st === 'closed';
   $('#gmain').hidden = over; $('#gOver').hidden = !over;
@@ -2258,10 +2396,12 @@ function renderGuest() {
   $('#gMineCard').hidden = !mine.length;
   $('#gMine').innerHTML = mine.map(([q, s]) => row(q, titleOf(q), s[1], s[0] === 'up' && q.z ? `<button class="ib" type="button" data-r="${esc(q.r)}" title="Take it back" aria-label="Take it back">${IC.x}</button>` : '')).join('');
   const own = new Set(G.reqs.map(q => q.r));
-  $('#gUp').innerHTML = GS.up.length ? GS.up.map((u, i) => row(u, u.t, [own.has(u.r) ? 'Yours' : u.g ? T.by(u.n) : u.x ? 'Auto' : '', u.a].filter(Boolean).join(' · '), '', i === 0)).join('') : `<li class="emptyline">${GS.q ? 'Nothing queued yet. Yours could be next.' : 'Waiting for the host…'}</li>`;
+  const heart = showHearts(own), focused = document.activeElement?.dataset.vote;
+  $('#gUp').innerHTML = GS.up.length ? GS.up.map((u, i) => row(u, u.t, [own.has(u.r) ? 'Yours' : u.g ? T.by(u.n) : u.x ? 'Auto' : '', u.a].filter(Boolean).join(' · '), heart(u), i === 0)).join('') : `<li class="emptyline">${GS.q ? 'Nothing queued yet. Yours could be next.' : 'Waiting for the host…'}</li>`;
+  if (focused && RID.test(focused)) $('#gUp [data-vote="' + focused + '"]')?.focus({preventScroll:true});
   const waiting = mine.filter(([, s]) => s[0] === 'up' || s[0] === 'send').length;
   const go = $('#gGo'), field = $('#gq');
-  field.placeholder = GS.s ? 'Search a song, or paste any link' : 'Paste a YouTube song link';
+  field.placeholder = GS.s ? 'Search or paste a link' : 'Paste a YouTube link';
   $('#gHint').innerHTML = GS.s ? 'Type any song and artist, or paste a link from YouTube Music, Spotify or Apple Music.' : T.gHint[PLAT];
   go.textContent = !field.value.trim() && navigator.clipboard && navigator.clipboard.readText ? T.gPaste : 'Add';
   go.disabled = field.disabled = GS.st === 'paused' || !ROOM || !CRYPTO;
@@ -2320,6 +2460,10 @@ async function guestAdd(text) {
   saveG(); renderGuest();
 }
 if (GUEST) {
+  $('#gUp').addEventListener('click', e => {
+    const b = e.target.closest('button[data-vote]');
+    if (b && !b.disabled) vote(b.dataset.vote);
+  });
   $('#gAdd').addEventListener('submit', async e => {
     e.preventDefault();
     const f = $('#gq');
@@ -2424,7 +2568,7 @@ function renderQueue() {
   list.innerHTML = q.map((t, i) => {
     const c = S.cues[t.id] || {}, nm = names(t);
     const sub = t.err ? (t.err === 'start' ? 'Didn’t start. Retry or remove.' : (t.err === 101 || t.err === 150 ? 'Blocked outside YouTube. Find another version.' : 'Can’t play this one.'))
-      : [t.g ? T.by(t.by) : '', nm.artist, c.start ? 'starts ' + fmt(c.start) : '', c.out ? 'mixes out ' + fmt(c.out) : ''].filter(Boolean).join(' · ');
+      : [together() && thisRoom(t) && hearts(t) ? '♥ ' + hearts(t) : '', t.g ? T.by(t.by) : '', nm.artist, c.start ? 'starts ' + fmt(c.start) : '', c.out ? 'mixes out ' + fmt(c.out) : ''].filter(Boolean).join(' · ');
     const ib = (a, label, wide) => `<button class="ib${wide ? ' wide' : ''}" type="button" data-a="${a}" title="${esc(label)}" aria-label="${esc(label)}">${IC[a === 'rm' ? 'x' : a]}</button>`;
     const move = t.err || i <= firstOk ? '' : i === firstOk + 1 ? ib('top', T.rowNext) : ib('up', T.rowUp) + ib('top', T.rowNext, true);
     return `<li class="row${t.err ? ' err' : ''}" draggable="true" data-u="${esc(t.u)}"><img class="th" src="${thumb(t.id)}" alt="" loading="lazy" draggable="false"><div class="meta"><b>${i === firstOk ? '<span class="nx">Next</span>' : ''}${esc(nm.song || 'Loading title…')}</b><span>${t.auto ? `<span class="ap" title="${esc(T.autoTag[1])}">${esc(T.autoTag[0])}</span>` : ''}${esc(sub)}</span></div><div class="acts">${t.err === 'start' ? '<button class="btn sm" type="button" data-a="retry">Retry</button>' : move}${ib('rm', T.rowRemove)}</div></li>`;
@@ -2721,6 +2865,7 @@ qlist.addEventListener('click', e => {
   else if (b.dataset.a === 'up') { if (i > 0) { S.queue.splice(i, 1); S.queue.splice(i - 1, 0, t); } }
   else if (b.dataset.a === 'top') { S.queue.splice(i, 1); S.queue.unshift(t); }
   else if (b.dataset.a === 'retry') { delete t.err; S.queue.splice(i, 1); S.queue.unshift(t); }
+  if (together() && thisRoom(t)) t.fixed = true;
   save(); renderQueue(); syncStandby();
 });
 let dragU = null;
@@ -2731,7 +2876,7 @@ qlist.addEventListener('drop', e => {
   const li = e.target.closest('li[data-u]');
   const from = S.queue.findIndex(t => t.u === dragU);
   const to = li ? S.queue.findIndex(t => t.u === li.dataset.u) : S.queue.length - 1;
-  if (from > -1 && to > -1 && from !== to) { const [t] = S.queue.splice(from, 1); S.queue.splice(to, 0, t); save(); }
+  if (from > -1 && to > -1 && from !== to) { const [t] = S.queue.splice(from, 1); S.queue.splice(to, 0, t); if (together() && thisRoom(t)) t.fixed = true; save(); }
   dragU = null; renderQueue(); syncStandby();
 });
 qlist.addEventListener('dragend', () => { dragU = null; renderQueue(); });
@@ -2885,8 +3030,10 @@ $('#clearH').addEventListener('click', e => twice(e.currentTarget, 'Tap again to
 $('#clearC').addEventListener('click', e => twice(e.currentTarget, 'Tap again to forget', () => { S.cues = {}; save(); render(); }));
 $('#copySet').addEventListener('click', copyPlayedSet);
 $('#shuffle').addEventListener('click', () => {
-  const q = S.queue.filter(t => !t.auto); S.queue = q.concat(S.queue.filter(t => t.auto)); // automatic picks stay last
+  const q = S.queue.filter(t => !t.auto);
   for (let i = q.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [q[i], q[j]] = [q[j], q[i]]; }
+  if (together() && q.length > 1) q.forEach(t => { if (thisRoom(t)) t.fixed = true; });
+  S.queue = q.concat(S.queue.filter(t => t.auto));
   save(); renderQueue(); syncStandby(); if (q.length > 1) toast('Shuffled.');
 });
 function renderFill() {
@@ -2920,6 +3067,11 @@ invite.addEventListener('click', e => { if (e.target === invite) invite.close();
 $('#invOpen').addEventListener('click', async e => { const b = e.currentTarget; b.disabled = true; try { await openParty(); } finally { b.disabled = false; } });
 $('#invRetry').addEventListener('click', retryParty);
 $('#invCopy').addEventListener('click', () => copy(guestLink(), 'Guest link copied.'));
+$('#invTogether').addEventListener('change', e => {
+  party.together = !!P?.managed && e.target.checked;
+  if (!party.together) S.queue.forEach(t => { delete t.fixed; });
+  saveParty(); updateTogether();
+});
 $('#invPause').addEventListener('change', e => { party.paused = e.target.checked; saveParty(); renderInvite(); publishSoon(500); });
 $('#invLimit').addEventListener('change', e => { party.limit = Math.min(5, Math.max(1, +e.target.value || 2)); saveParty(); publishSoon(500); });
 $('#invClose').addEventListener('click', e => twice(e.currentTarget, 'Tap again to close', async () => { await closeParty(); toast('The party is closed. Guests can’t add songs.'); }));
@@ -2929,7 +3081,7 @@ $('#relayf').addEventListener('submit', e => {
   if (v && !ok) { toast('Use HTTPS for ntfy or WSS for the Booth relay.'); return; }
   if (isManaged(ok) && new URL(ok).pathname !== '/booth') { toast('Use the Booth relay address ending in /booth.'); return; }
   S.set.relay = ok && ok !== RELAY ? ok : ''; $('#relay').value = S.set.relay; save(); renderInvite();
-  toast(S.set.relay ? 'Saved. The next party uses this relay.' : 'Saved. Guests use ntfy.sh.');
+  toast(S.set.relay ? 'Saved. The next party uses this relay.' : 'Saved. Guests use the default relay.');
 });
 
 /* ---------- boot ---------- */

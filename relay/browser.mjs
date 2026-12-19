@@ -50,7 +50,7 @@ async function run(browser) {
   await host.click('#inviteBtn');
   await host.click('#invOpen');
   await host.locator('#invState', {hasText: 'Open.'}).waitFor();
-  await host.locator('#invQr svg').waitFor();
+  await host.locator('#invPreview').waitFor();
   const link = 'http://' + await host.innerText('#invLink');
   assert.ok(link.startsWith(url + '#p='));
   const phones = [], guests = [];
@@ -90,6 +90,18 @@ async function run(browser) {
   await guests[1].click('#gMine button[data-r]');
   await guests[1].locator('#gMineCard').waitFor({state: 'hidden'});
   await checkQueue(host, songs.filter(id => id !== songs[1]));
+  await host.click('label:has(#invTogether)');
+  const choice = '#gUp button[data-vote]:enabled';
+  await guests[0].locator(choice).first().waitFor();
+  const key = await guests[0].locator(choice).first().getAttribute('data-vote');
+  const target = '#gUp button[data-vote="' + key + '"]';
+  await Promise.all(guests.map(p => p.locator(target).waitFor()));
+  const voters = (await Promise.all(guests.map(async p => await p.locator(target).isEnabled() ? p : null))).filter(Boolean);
+  assert.equal(voters.length, 19);
+  await Promise.all(voters.map(p => p.click(target)));
+  await Promise.all(guests.map(p => p.locator(target, {hasText: '19'}).waitFor()));
+  await checkQueue(host, songs.filter(id => id !== songs[1]));
+  console.log('All 20 guests see the same 19 simultaneous hearts on one song');
   await host.click('#invClose');
   await host.click('#invClose');
   await Promise.all(guests.map(p => p.locator('#gOver').waitFor()));

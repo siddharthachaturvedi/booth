@@ -41,6 +41,12 @@ function runtime(t, script = source) {
     send({type: 'hello', role, key, create});
     return {
       send,
+      async guestReady() {
+        const frame = (await inbox.read()).value;
+        assert.match(frame.actor, /^[a-f0-9]{16}$/);
+        assert.deepEqual(frame, {type: 'ready', actor: frame.actor});
+        return frame.actor;
+      },
       async expect(frame) { assert.deepEqual((await inbox.read()).value, frame); },
     };
   }
@@ -60,13 +66,14 @@ test('room ownership, origin, isolation and closure', {timeout: 15000}, async t 
   const other = await open('b', 'host', owner, true);
   await other.expect({type: 'ready'});
   const phone = await open('a', 'guest', guest);
-  await phone.expect({type: 'ready'});
-  phone.send(request(1));
-  await host.expect(request(1));
+  const actor = await phone.guestReady();
+  phone.send({...request(1), actor: '0'.repeat(16)});
+  await host.expect({...request(1), actor});
   const otherPhone = await open('b', 'guest', guest);
-  await otherPhone.expect({type: 'ready'});
+  const otherActor = await otherPhone.guestReady();
+  assert.notEqual(otherActor, actor);
   otherPhone.send(request(2));
-  await other.expect(request(2));
+  await other.expect({...request(2), actor: otherActor});
   await otherPhone.expect({type: 'stored', id: id(2)});
   otherPhone.send(state(1));
   await otherPhone.expect({closed: 1008});
@@ -83,19 +90,19 @@ test('deduplicate requests, replay until host receipt, recover guest state', {ti
   const host = await open('a', 'host', owner, true);
   await host.expect({type: 'ready'});
   const phone = await open('a', 'guest', guest);
-  await phone.expect({type: 'ready'});
+  const actor = await phone.guestReady();
   for (const n of [1, 1, 2]) {
     phone.send(request(n));
     await phone.expect({type: 'stored', id: id(n)});
   }
-  await host.expect(request(1));
-  await host.expect(request(2));
+  await host.expect({...request(1), actor});
+  await host.expect({...request(2), actor});
   host.send({type: 'received', id: id(1)});
   await phone.expect({type: 'received', id: id(1)});
   const restored = await open('a', 'host', owner);
   await host.expect({closed: 4009});
   await restored.expect({type: 'ready'});
-  await restored.expect(request(2));
+  await restored.expect({...request(2), actor});
   restored.send({type: 'received', id: id(2)});
   await phone.expect({type: 'received', id: id(2)});
   phone.send(request(1));
@@ -106,12 +113,12 @@ test('deduplicate requests, replay until host receipt, recover guest state', {ti
   restored.send({...state(1), body: 's'.repeat(48)});
   await restored.expect({type: 'stored', id: id(1)});
   const rejoined = await open('a', 'guest', guest);
-  await rejoined.expect({type: 'ready'});
+  assert.equal(await rejoined.guestReady(), actor);
   await rejoined.expect({type: 'state', body});
   await rejoined.expect({type: 'received', id: id(2)});
   await rejoined.expect({type: 'received', id: id(1)});
   const different = await open('a', 'guest', 'd'.repeat(32));
-  await different.expect({type: 'ready'});
+  assert.notEqual(await different.guestReady(), actor);
   await different.expect({type: 'state', body});
   different.send(request(1));
   await different.expect({closed: 1008});
@@ -122,13 +129,33 @@ test('limit guest bursts and reject oversized frames', {timeout: 15000}, async t
   const host = await open('a', 'host', owner, true);
   await host.expect({type: 'ready'});
   const phone = await open('a', 'guest', guest);
-  await phone.expect({type: 'ready'});
-  for (let n = 1; n <= 7; n++) {
+  await phone.guestReady();
+  for (let n = 1; n <= 25; n++) {
     phone.send(request(n));
-    await phone.expect({type: n === 7 ? 'limit' : 'stored', id: id(n)});
+    await phone.expect({type: n === 25 ? 'limit' : 'stored', id: id(n)});
   }
-  phone.send({...request(8), body: 'a'.repeat(7100)});
+  phone.send({...request(26), body: 'a'.repeat(7100)});
   await phone.expect({closed: 1009});
+});
+
+test('allow large host snapshots but keep guest envelopes small', {timeout: 15000}, async t => {
+  const {open} = runtime(t);
+  const host = await open('a', 'host', owner, true);
+  await host.expect({type: 'ready'});
+  const phone = await open('a', 'guest', guest);
+  const actor = await phone.guestReady();
+  const snapshot = 's'.repeat(32768);
+  host.send({...state(1), body: snapshot});
+  await host.expect({type: 'stored', id: id(1)});
+  await phone.expect({type: 'state', body: snapshot});
+  const msg = {...request(2), body: 'a'.repeat(6000)};
+  phone.send(msg);
+  await host.expect({...msg, actor});
+  await phone.expect({type: 'stored', id: id(2)});
+  phone.send({...request(3), body: msg.body + 'a'});
+  await phone.expect({closed: 1008});
+  host.send({...state(2), body: snapshot + 's'});
+  await host.expect({closed: 1008});
 });
 
 test('expiry alarm closes sockets and clears the room', {timeout: 15000}, async t => {
@@ -138,9 +165,9 @@ test('expiry alarm closes sockets and clears the room', {timeout: 15000}, async 
   const host = await open('a', 'host', owner, true);
   await host.expect({type: 'ready'});
   const phone = await open('a', 'guest', guest);
-  await phone.expect({type: 'ready'});
+  const actor = await phone.guestReady();
   phone.send(request(1));
-  await host.expect(request(1));
+  await host.expect({...request(1), actor});
   await host.expect({closed: 4004});
   await phone.expect({type: 'stored', id: id(1)});
   await phone.expect({closed: 4004});

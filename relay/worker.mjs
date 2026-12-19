@@ -1,6 +1,8 @@
 import { DurableObject } from 'cloudflare:workers';
 
-const MAX_FRAME = 7000;
+const MAX_STATE = 32768;
+const MAX_REQUEST = 6000;
+const REQUESTS_PER_MINUTE = 24;
 const MAX_PENDING = 128;
 const MAX_REQUESTS = 4000;
 const ROOM_LIFETIME = 12 * 60 * 60 * 1000;
@@ -23,6 +25,11 @@ export default {
 function send(socket, frame) {
   try { socket.send(JSON.stringify(frame)); }
   catch { socket.close(1011, 'Reconnect'); }
+}
+
+// Give the host a short guest ID. Keep the full session digest in the relay.
+function actorOf(key) {
+  return Array.from(atob(key).slice(0, 8), c => c.charCodeAt(0).toString(16).padStart(2, '0')).join('');
 }
 
 export class PartyRoom extends DurableObject {
@@ -49,17 +56,19 @@ export class PartyRoom extends DurableObject {
   }
 
   async webSocketMessage(socket, raw) {
-    if (typeof raw !== 'string' || raw.length > MAX_FRAME) return socket.close(1009, 'Frame size');
+    const session = socket.deserializeAttachment();
+    const budget = session.role === 'host' && session.key ? MAX_STATE : MAX_REQUEST;
+    if (typeof raw !== 'string' || raw.length > budget + 1000) return socket.close(1009, 'Frame size');
     let m;
     try { m = JSON.parse(raw); } catch { return socket.close(1007, 'Invalid JSON'); }
     if (!m || typeof m !== 'object') return socket.close(1008, 'Invalid frame');
-    const session = socket.deserializeAttachment();
     if (!session.role) {
       if (m.type !== 'hello' || !['host', 'guest'].includes(m.role) ||
           typeof m.key !== 'string' || !/^[a-z0-9]{32}$/.test(m.key)) {
         return socket.close(1008, 'Invalid session');
       }
-      const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(m.key));
+      const scoped = m.role === 'guest' ? this.ctx.id.toString() + ':' + m.key : m.key;
+      const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(scoped));
       const key = btoa(String.fromCharCode(...new Uint8Array(digest)));
       if (socket.deserializeAttachment().role) return socket.close(1008, 'Already joined');
       return this.join(socket, m, key);
@@ -70,7 +79,7 @@ export class PartyRoom extends DurableObject {
     if (session.role === 'host' && session.key !== room.owner) return socket.close(1008, 'Host only');
     if (session.role === 'host' && m.type === 'received') return this.received(m.id);
     if (typeof m.id !== 'string' || !/^[a-z0-9]{24}$/.test(m.id) ||
-        typeof m.body !== 'string' || !/^[a-zA-Z0-9_-]{38,6000}$/.test(m.body)) {
+        typeof m.body !== 'string' || m.body.length > budget || !/^[a-zA-Z0-9_-]{38,}$/.test(m.body)) {
       return socket.close(1008, 'Invalid envelope');
     }
     if (session.role === 'guest' && m.type === 'request') return this.request(socket, session.key, m);
@@ -112,12 +121,13 @@ export class PartyRoom extends DurableObject {
       }
     }
     socket.serializeAttachment({role: m.role, key});
-    send(socket, {type: 'ready'});
     if (m.role === 'host') {
-      for (const req of this.sql.exec('SELECT id, body FROM requests WHERE body IS NOT NULL ORDER BY rowid')) {
-        send(socket, {type: 'request', ...req});
+      send(socket, {type: 'ready'});
+      for (const req of this.sql.exec('SELECT id, body, guest FROM requests WHERE body IS NOT NULL ORDER BY rowid')) {
+        send(socket, {type: 'request', id: req.id, body: req.body, actor: actorOf(req.guest)});
       }
     } else {
+      send(socket, {type: 'ready', actor: actorOf(key)});
       if (room.snapshot) send(socket, {type: 'state', body: room.snapshot});
       for (const req of this.sql.exec('SELECT id FROM requests WHERE guest=? AND body IS NULL ORDER BY rowid DESC LIMIT 20', key)) {
         send(socket, {type: 'received', id: req.id});
@@ -138,13 +148,13 @@ export class PartyRoom extends DurableObject {
     const now = Date.now();
     const counts = this.sql.exec(`SELECT count(*) AS total, count(body) AS pending,
       count(*) FILTER (WHERE guest=? AND created>?) AS recent FROM requests`, guest, now - 60000).one();
-    if (counts.total >= MAX_REQUESTS || counts.pending >= MAX_PENDING || counts.recent >= 6) {
+    if (counts.total >= MAX_REQUESTS || counts.pending >= MAX_PENDING || counts.recent >= REQUESTS_PER_MINUTE) {
       return send(socket, {type: 'limit', id: m.id});
     }
     this.sql.exec('INSERT INTO requests VALUES (?,?,?,?)', m.id, guest, now, m.body);
     send(socket, {type: 'stored', id: m.id});
     for (const peer of this.ctx.getWebSockets()) {
-      if (peer.deserializeAttachment()?.role === 'host') send(peer, {type: 'request', id: m.id, body: m.body});
+      if (peer.deserializeAttachment()?.role === 'host') send(peer, {type: 'request', id: m.id, body: m.body, actor: actorOf(guest)});
     }
   }
 

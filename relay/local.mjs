@@ -4,7 +4,7 @@ import {fileURLToPath} from 'node:url';
 import {Miniflare} from 'miniflare';
 
 export async function start(ephemeral = false) {
-  const html = await readFile(new URL('../booth.html', import.meta.url));
+  let html = await readFile(new URL('../booth.html', import.meta.url), 'utf8');
   const server = createServer((req, res) => {
     if (req.url !== '/booth.html') return res.writeHead(404).end();
     res.writeHead(200, {'Content-Type': 'text/html; charset=utf-8'}).end(html);
@@ -23,6 +23,7 @@ export async function start(ephemeral = false) {
   }
   try {
     const endpoint = 'ws://' + (await runtime.ready).host + '/booth';
+    html = html.replace('<head>', '<head><meta name="booth-relay" content="' + endpoint + '">');
     return {origin, url, endpoint, stop};
   } catch (error) {
     await stop();
@@ -33,7 +34,7 @@ export async function start(ephemeral = false) {
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const {url, endpoint, stop} = await start();
   console.log('Open', url);
-  console.log('In Settings, set Guest relay to', endpoint);
+  console.log('Local guest relay ready at', endpoint);
   process.once('SIGINT', stop);
   process.once('SIGTERM', stop);
 }
