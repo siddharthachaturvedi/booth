@@ -1,6 +1,6 @@
 # Booth
 
-A calm, single-file host DJ web app for friend gatherings. One screen runs the party automatically, the full two-deck mixer is one click away under **Take over**, and guests add songs from their phones by scanning a QR code.
+This review branch uses one visible YouTube player. Start a party, show the TV code and let friends request songs, react and vote. Advanced mixing and tab audio capture are disabled in this preview.
 
 **Live:** https://vibemydj.com/
 
@@ -10,16 +10,12 @@ Booth is built by [Abhinav Singh](https://www.linkedin.com/in/abhinavsingh91/) a
 
 ## Features
 
-- **Calm host view + Take over:** Now playing, a timeline you can drag, a Pause key (`K`), countdown, one Mix key, and the queue by default; switch to **Take over** at any time for both decks, a hardware crossfader, fade length, and saved cue points.
+- **Host controls** — Press Start to play. Use K to pause or resume. Press Space or Next to advance. Keep the player visible. YouTube controls the stream and its ads.
 - **Guests by QR code:** Open a party to show a QR code (also shown on **Full screen**). Guests add songs from their phones with per-guest turn limits, sent straight from phone to host. PeerJS's free public server introduces the two; for networks that block direct lines, set your own `ntfy` server in Settings. You can remove a guest or change the code at any time. The other phones follow by themselves.
 - **Universal links & native YouTube:** Paste links from YouTube Music, YouTube, Spotify, or Apple Music, type for live YouTube suggestions, or connect Google / a free YouTube Data API v3 key to search inside Booth, browse your playlists and Liked Music in **Library**, let guests search by song name on their phones, and save the night's **Played** set list back to YouTube as a playlist.
 - **Never go silent:** When the queue runs out, Booth adds one visible `Auto` pick from your played songs or a fallback playlist, and any person's request always jumps ahead of it.
-- **Six transitions:** Blend, Layer, Quick, Cut, Drop, Slow-mo. Space mixes early; press again to land it.
-- **Matched beats:** Press **Match beats** and Booth hears its own tab, learns each song's beat and brings the next song in on it. Press **Sound check** before the party so that even the first mixes match. Chrome and Edge only.
-- **Auto-DJ:** Booth picks the best fit by speed and key among the next few songs. Votes come first. You can turn it off in **Take over**.
-- **Ads out of the way:** Without YouTube Premium, the next song's ad plays early and silently in a corner while the live song carries on.
-- **Song shortcuts:** Save a song's start point ("Start here") and mix-out point ("Mix out here") once; Booth honours them every time.
-- **Party extras:** Light, Dark, and Auto themes; hold `T` to duck the music for a toast; **Full screen** (`F`) for a TV with full-bleed crossfading video and the guest QR code. **TV** opens a second window for the room, so the controls stay on your screen. It has two views. *Crowd* shows the song, what is next, votes and the guest code. *Cinema* fills the wall with the record and moves it to the sound of the tab.
+- **Auto-DJ** — Among equally voted tracks, metadata can help choose the next fit. Move a song to the top to keep it next.
+- **TV** — Crowd shows the queue and reactions. Cinema provides visuals without microphone or tab audio.
 - **The crowd:** guests add songs, vote songs up, send reactions to the TV and share a YouTube playlist. You can turn votes and reactions off. Votes never move the next song. Guests' searches go through your laptop, so they also find songs from your public playlists.
 
 ## Run locally
@@ -28,13 +24,25 @@ Booth is built by [Abhinav Singh](https://www.linkedin.com/in/abhinavsingh91/) a
 python3 -m http.server 8000
 ```
 
-Then open http://localhost:8000/booth.html in Chrome. Opening the file directly from disk won't play YouTube.
+Open http://localhost:8000/ in Chrome. A loopback invite works only on the same computer. Phones need a reachable HTTPS site.
 
-Every pull request gets its own Cloudflare preview link (wrangler.json).
+### Rehearse without external media
+
+Use Node 24 and FFmpeg with libvpx. From a clean checkout run
+
+```sh
+npm install --prefix tests --no-save --package-lock=false playwright@1.61.1 jsqr@1.4.0 pngjs@7.0.0
+tests/node_modules/.bin/playwright install chromium
+node tests/party.cjs
+```
+
+Set `BOOTH_CHROME` to use a local Chrome executable. The test opens the site root, decodes the TV QR and uses two mobile browser profiles. It simulates search and runs an original silent video in a player fixture. A loopback server repeats each relay message to test duplicate handling. Set `BOOTH_DIRECT=1` for a separate test with local signaling and real WebRTC. This requires network interfaces visible to Chrome.
+
+Before wider testing, check the direct connection on a physical phone, including sleep and reconnect. Verify playback with authorized media. See [YouTube’s playback rules](https://developers.google.com/youtube/terms/required-minimum-functionality#autoplay-and-scripted-playbacks) and [developer policies](https://developers.google.com/youtube/terms/developer-policies#additional-prohibitions).
 
 ## Search server
 
-vibemydj.com already uses a hosted search server (Cloudflare Worker booth-search), so hosts and guests can search by song name with nothing to set up.
+The shared search server accepts configured site origins. A preview address may lack access. Guests can still paste a YouTube link.
 
 For people running their own copy, `search/` is a small Cloudflare Worker. It holds one YouTube key, so hosts and guests can search by name with nothing to set up. It fits Cloudflare's free plan.
 
@@ -51,15 +59,14 @@ YouTube gives a project 100 searches a day. The server asks each question once, 
 - What you type in the search field goes to YouTube for suggestions, and to Booth's search server if there is one. The server also uses your country, to show what is popular there.
 - The search server keeps the words and the songs it found for up to 29 days after it last asked YouTube. It does not keep who asked. To share the day's searches fairly, it counts them per network under a code that it deletes after about two days.
 - When you paste a link, Booth asks Spotify, Apple, YouTube or noembed.com for the song's name.
-- **Match beats** and **Sound check** listen to the Booth tab only after you press Share. The sound stays in your browser. Booth keeps the beat it found, not the sound.
 - For a song's speed and key, Booth sends its name and artist to [MusicBrainz](https://musicbrainz.org) and [AcousticBrainz](https://acousticbrainz.org). These figures do not come from YouTube.
 - Guests' searches go to the host's browser. It answers with songs from the host's public playlists, the queue and this party's played songs, and asks YouTube or the search server for the rest. Private playlists and Liked Music are not shared.
 - Names, songs and votes go from the guest's phone to the host's browser, which shows them to the party. PeerJS's public server introduces the two, or the `ntfy` server that the host sets.
 
 ## Limits
 
-- iPhone Safari blocks web volume control, so phone hosts fall back to clean cuts. Use a laptop or Android as the host.
-- Use Chrome or Edge for hosting; Safari's autoplay policy can block the standby deck.
+- Use a laptop for hosting. A browser can require another press on the native player before playback starts.
+- Direct connections require a working signaling service and reachable peers. A host can set a private compatible relay before opening a room.
 - Some uploaders block embedded playback; Booth skips those automatically.
 
 ## License

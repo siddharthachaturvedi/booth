@@ -597,6 +597,24 @@ body.guest>.top,body.guest>.skip,body.guest .notes,body.guest main:not(.gmain),b
   .dbtns .btn.sm{flex:1 1 auto}
   .stnow .sn{display:none}
 }
+/* Reserve space around the native player, including in full screen. */
+body.single #viewBtn,body.single #beat,body.single #deckB,body.single #paused,
+body.single #tvEar,body.single #tvDrop,body.single #deckA .vid::after{display:none}
+body.single #deckA .vid{min-height:200px;border-radius:0}
+body.single #deckA.live .vthumb{display:none}
+body.single #deckA.live iframe{opacity:1;visibility:visible;pointer-events:auto;transition:none}
+body.single.stage #deckA{inset:80px 0 min(27vh,208px)}
+body.single.stage .stagebar{height:min(27vh,208px);padding:8px 24px;align-items:center;background:#101010;overflow:hidden}
+body.single.stage .stnow b{font-size:clamp(18px,4vh,38px);-webkit-line-clamp:1}
+body.single.stage .stqr{width:min(22vh,164px)}
+body.single.stage .stagectl{top:10px;opacity:1}
+@media(max-width:640px){
+  body.single.host .console{grid-template-areas:"screen screen" "line line" "now now" "next next" "mix mix" "tv tv"}
+  body.single.stage #deckA{inset:64px 0 0}
+  body.single.stage .stagebar{display:none}
+}
+#gMoment{margin:0;font-weight:var(--w2);font-size:var(--t-s);line-height:1.4}
+#gMoment:empty{display:none}
 </style>
 <script>try{const t=localStorage.getItem('booth.theme')||JSON.parse(localStorage.getItem('booth.settings')||'{}').theme;if(t==='light'||t==='dark'){document.documentElement.dataset.theme=t;const m=document.getElementById('themeMeta');if(m)m.content=t==='dark'?'#09090a':'#f4f4f3';}}catch{}</script>
 </head>
@@ -736,20 +754,15 @@ body.guest>.top,body.guest>.skip,body.guest .notes,body.guest main:not(.gmain),b
         <li><b>Search or browse inside Booth.</b> Type any song or artist above for live YouTube suggestions, or connect Google above to load your YouTube Music playlists and Liked Music in the Library tab.</li>
         <li><b>Paste links from anywhere.</b> In YouTube Music, Spotify or Apple Music, tap Share → Copy link, then paste it here: <kbd>⌘V</kbd> on a Mac, <kbd>Ctrl+V</kbd> on Windows or Linux, or tap the field and paste on a phone.</li>
         <li><b>Save the night’s set list.</b> In the Played tab, tap “Save to YouTube” to save everything played as an unlisted playlist on your YouTube account. Signing in only lets Booth read; Google asks once more before Booth creates the playlist.</li>
-        <li><b>Mix.</b> Booth blends each song into the next, and the Mix key counts down to it. Press <kbd>Space</kbd> or tap Mix to mix early, and press again to land it now.</li>
+        <li><b>Start</b> plays the first song. Keep the YouTube player visible. Booth plays the next song when this one ends. Press <kbd>Space</kbd> to advance.</li>
         <li><b>Change what plays.</b> Skip passes over the next song. In the queue, move a song up, play it next or remove it. Every removal can be undone.</li>
         <li><b>Guests add songs</b> by scanning the code under Invite. They can paste YouTube, Spotify or Apple Music links, or search by song name when Google or a YouTube key is connected. You can pause requests or remove any song.</li>
         <li><b>The music keeps going.</b> When the queue runs out, Booth adds a song from your Played list, marked Auto in the queue. Change this above.</li>
         <li><b>Pause and jump.</b> Tap the pause button beside the timeline, or press <kbd>K</kbd>. Drag the timeline to jump to any part of the live song.</li>
-        <li><b>Take over</b> shows both decks, the crossfader, the six transition styles, volume and fade length. Press Done to hand back; the music and the queue carry on.</li>
-        <li><b>Skip slow intros.</b> In Take over, when the live song hits the good part, tap “Start here”. Booth remembers it for that song.</li>
-        <li><b>Talk over the music.</b> Hold <kbd>T</kbd> on a keyboard, or hold “Hold to talk” in Take over, to dip the volume for a toast.</li>
-        <li><b>To show the video,</b> Full screen fills this display with it, with the song name large, and crossfades with the audio. On a keyboard, press <kbd>F</kbd>.</li>
-        <li><b>On a second screen,</b> TV opens a second window for the room. Crowd shows the song, what is next, the guest code and everyone’s reactions. Cinema fills the wall with the record and moves it to the sound. Guests can turn their phones into lights for it, and charge the drop with you. The controls stay here.</li>
-        <li><b>Match beats</b> lets Booth hear this tab. It learns each song’s beat the first time it plays. From then on, songs of a similar speed come in on the beat. Chrome and Edge only.</li>
-        <li><b>Sound check,</b> before you press Start, plays half a minute of every new song in the queue, so that even the first mixes land on the beat. You can turn the computer’s sound down meanwhile.</li>
+        <li><b>Full screen</b> keeps the YouTube controls in view. Press <kbd>F</kbd> to toggle it.</li>
+        <li><b>TV</b> opens a second window. Crowd shows the guest code, requests and reactions. Cinema shows visuals without listening to your tab.</li>
         <li><b>Auto-DJ</b> picks the best fit among the next few songs, by speed and key. Votes come first, a song you move yourself stays put, and nobody waits for more than two others. The speed and key come from MusicBrainz and AcousticBrainz, not from YouTube.</li>
-        <li><b>No ads mid-mix:</b> if you pay for YouTube Premium, sign in to YouTube in this browser. Without it, the next song’s ad plays early, in the corner, while the live song carries on.</li>
+        <li>This preview uses one YouTube player. YouTube controls playback and ads.</li>
       </ul>
     </section>
     <section id="advanced">
@@ -808,6 +821,7 @@ body.guest>.top,body.guest>.skip,body.guest .notes,body.guest main:not(.gmain),b
 <main class="gmain" id="gmain" hidden aria-label="The party">
   <section class="gnow" id="gTop" aria-label="Now playing">
     <div class="gn"><div class="rw spin" id="gRec" aria-hidden="true"></div><div><h1 class="nt idle" id="gNow">Joining the party…</h1><p class="na" id="gNowA"></p></div></div>
+    <p id="gMoment" role="status" aria-live="polite"></p>
     <div class="pads" id="gPads" role="group" aria-label="Send a reaction to the TV"></div>
     <button class="btn glight" type="button" id="gLight" hidden>Be a light on the TV</button>
   </section>
@@ -834,7 +848,7 @@ body.guest>.top,body.guest>.skip,body.guest .notes,body.guest main:not(.gmain),b
 </div>
 <div class="stagectl" id="stagectl">
   <button class="btn" type="button" id="stPP" title="Pause (K)">Pause</button>
-  <button class="btn go" type="button" id="stMix">Mix</button>
+  <button class="btn go" type="button" id="stMix">Next</button>
   <button class="btn" type="button" id="stExit">Exit</button>
 </div>
 <section class="room" id="room" aria-label="On the TV" hidden>
@@ -877,6 +891,8 @@ const HASH = new URLSearchParams(location.hash.slice(1)), GUEST = HASH.has('p');
 const STAGEPOP = /^#stage\b/.test(location.hash);
 /* a viewer page plays nothing, takes no input and never saves over the host's queue */
 const VIEWER = GUEST || STAGEPOP;
+// This review build has no runtime switch to the two-deck engine.
+const SINGLE = true;
 const ROOM = GUEST && /^[0-9a-z]{24}$/.test((HASH.get('p') || '').replace(/-/g, '')) ? HASH.get('p').replace(/-/g, '') : '';
 const GRELAY = relayOk(HASH.get('r'));
 /* first names and titles from other people: no control or direction characters, collapsed spaces, capped */
@@ -1094,7 +1110,7 @@ const nextUp = () => S.queue.find(t => !t.err);
 /* during Redo the waiting deck holds the last mix's song, not the queue head */
 const comingUp = () => pin ? pin.tt : nextUp();
 const standbyKey = () => live ? other(live) : 'A';
-const cueOf = t => (t && S.cues[t.id]) || {};
+const cueOf = t => (!SINGLE && t && S.cues[t.id]) || {};
 const styleNow = () => IOS ? 'cut' : S.set.style;
 const lenOf = st => st.fixed ?? S.set.len;
 const fader = $('#fader'), sheet = $('#sheet'), invite = $('#invite');
@@ -1105,6 +1121,7 @@ const adOn = d => d.st === -1 && performance.now() - d.ad < 10000;
 const awayOf = () => live === 'A' ? faderVal() : 1 - faderVal();
 
 function applyVol() {
+  if (SINGLE) return;
   const m = (S.set.master / 100) * (1 - 0.75 * duck);
   for (const d of Object.values(D)) {
     if (!d.ready) continue;
@@ -1120,6 +1137,7 @@ function applyVol() {
 const refreshVol = d => { d.vol = -1; d.unmuted = false; applyVol(); };
 /* the player can change its own volume (a new video, an ad): put ours back when it settles somewhere else */
 function checkVol() {
+  if (SINGLE) return;
   if (mixing || Math.abs(duck - duckTarget) > .001) return;
   for (const d of Object.values(D)) if (d.ready && d.vol >= 0 && (safe(() => d.p.isMuted()) || safe(() => d.p.getVolume()) !== d.vol)) {
     if ((d.drift = (d.drift || 0) + 1) >= 2) { d.drift = 0; refreshVol(d); }
@@ -1128,6 +1146,7 @@ function checkVol() {
 
 const anew = d => { d.st = d.clock = -1; d.ad = -1e9; d.run = 0; d.rev = null; };
 function cueDeck(k, t) {
+  if (SINGLE) return;
   const d = D[k]; d.t = t; d.ignoreOut = false; d.gain = 0; d.pos = d.seen = cueOf(t).start || 0;
   if (!d.ready) return;
   refreshVol(d);
@@ -1135,6 +1154,7 @@ function cueDeck(k, t) {
   try { d.p.cueVideoById({videoId: t.id, startSeconds: cueOf(t).start || 0}); } catch {}
 }
 function startDeck(k) {
+  if (SINGLE) return;
   const d = D[k]; if (!d.t || !d.ready) return;
   refreshVol(d);
   try {
@@ -1214,6 +1234,11 @@ function fill() {
 }
 function syncStandby() {
   fill();
+  if (SINGLE) {
+    // No standby player. Keep the queue artwork until the host starts.
+    if (!live) { D.A.t = nextUp() || null; D.A.st = -1; }
+    renderDecks(); lookUp(); return;
+  }
   if (mixing || dragging || check) return;
   const k = standbyKey(), d = D[k];
   if (pin && d.t === pin.tt) { renderDecks(); return; }
@@ -1333,6 +1358,7 @@ function heard(e) { // e: {t, v}, sound from the ear with the ear's time
 /* Sound check, before the party: Booth hears half a minute of every new song in the queue, so that even the first mixes land on the beat */
 let check = null;
 async function soundCheck() {
+  if (SINGLE) return;
   if (check) { check.off = true; return; }
   hearing = true; if (!ear) await listen(); if (!ear || !ear.off || live) return;
   const me = check = {left: 0, t: null}, d = D.A, open = () => S.queue.filter(t => !t.err && !profOf(t).i && !me.did.has(t.id)); me.did = new Set();
@@ -1373,7 +1399,32 @@ function steer(m) {
 }
 
 /* ---------- mixing ---------- */
+function screenReady() {
+  if (document.hidden || sheet.open || invite.open) return false;
+  const el = $('#deckA .vid'), r = el.getBoundingClientRect();
+  const w = Math.max(0, Math.min(innerWidth, r.right) - Math.max(0, r.left));
+  const h = Math.max(0, Math.min(innerHeight, r.bottom) - Math.max(0, r.top));
+  return r.width >= 200 && r.height >= 200 && w * h > r.width * r.height / 2 &&
+    getComputedStyle(el).visibility === 'visible';
+}
+function playNext() {
+  const d = D.A, t = nextUp();
+  if (!d.ready) return toast('The YouTube player hasn’t loaded yet.');
+  if (!t) return toast('Add a song first.');
+  if (!screenReady()) {
+    $('#deckA').scrollIntoView({block: 'center', behavior: 'instant'});
+    if (!screenReady()) return toast('Bring the player into view to start.');
+  }
+  if (live && d.started && d.t && !d.t.err) pushHistory(d.t);
+  d.started = false;
+  live = 'A'; d.t = t; d.loaded = t.id; d.gain = 1; d.pos = d.seen = 0; anew(d);
+  removeFromQueue(t.u);
+  arrange(); syncStandby(); render();
+  d.p.loadVideoById({videoId: t.id});
+  requestWake();
+}
 function mixNow(key, hold) {
+  if (SINGLE) return playNext();
   key = IOS ? 'cut' : (key || S.set.style);
   if (!ytOk) { toast('The YouTube player hasn’t loaded yet.'); return; }
   if (mixing) { land(); return; }
@@ -1396,6 +1447,7 @@ function mixNow(key, hold) {
 /* 45 seconds before the mix the next song starts without sound. An ad plays in view while the live song carries on. Then the song waits */
 let early = null;
 function getReady(left) {
+  if (SINGLE) return;
   const k = standbyKey(), d = D[k], t = d.t;
   if (!(left < 45) || left < 3 || IOS || pin || peek || !t || t.err || !d.ready || awayOf() > .01) return; // a hand on the crossfader decides
   if ((nextUp() || t).u !== t.u) { syncStandby(); return; } // the host changed the order meanwhile
@@ -1501,6 +1553,7 @@ function fail(m, msg) {
 const endless = d => !!safe(() => d.p.getVideoData().isLive);
 function mixPoint(d) {
   const dur = safe(() => d.p.getDuration()) || 0;
+  if (SINGLE) return {dur, at: dur};
   const st = STYLES[styleNow()];
   const out = !d.ignoreOut && (cueOf(d.t).out || (pin && d.k === pin.from && pin.at));
   return {dur, at: out || endless(d) ? out || Infinity : Math.max(4, dur - lenOf(st) - (st.kind === 'seq' ? .5 : 1)), st};
@@ -1508,12 +1561,14 @@ function mixPoint(d) {
 /* the party never goes silent: a song that stops by itself starts again where it was, and if it can't, the next one plays */
 let misses = 0, holdTill = 0, quietAt = 0, awakeAt = Date.now(), adNote = '';
 function revive(d) {
+  if (SINGLE) return false;
   if (d.rev !== null && d.seen - d.rev < 10) return false; // it already came back once and got no further
   anew(d); d.rev = d.seen; d.loaded = d.t.id; quietAt = performance.now(); refreshVol(d);
   safe(() => d.p.loadVideoById(endless(d) ? {videoId: d.t.id} : {videoId: d.t.id, startSeconds: d.seen})); return true;
 }
 function watch(now) {
   const t = Date.now(); if (t - awakeAt > 30000) remeet(); awakeAt = t; // the laptop slept
+  if (SINGLE) return;
   for (const d of [D.A, D.B]) {
     const at = d.ready && d.t && d.st === -1 ? safe(() => d.p.getCurrentTime()) || 0 : -1;
     if (at !== d.clock) { d.run = d.clock >= 0 && at > d.clock && at - d.clock < 3 ? d.run + 1 : 0; d.clock = at; if (d.run > 1) d.ad = now; }
@@ -1537,6 +1592,11 @@ function watch(now) {
 /* a drag on a progress line: {bar, k, dur, f, id}; Auto-mix waits until it ends */
 let scrub = null;
 function autoCheck() {
+  if (SINGLE) {
+    const d = D.A;
+    if (d.st === 0 && nextUp() && screenReady()) playNext();
+    return;
+  }
   const d = D[live]; if (!d || !d.ready || !d.t) return;
   if (d.st === 0) { if (misses < 3 && performance.now() > holdTill && comingUp()) mixNow(pin ? pin.key : S.set.auto ? S.set.style : 'cut'); return; }
   if (d.st !== 1 || dragging || scrub) return;
@@ -1600,11 +1660,17 @@ if (!VIEWER) try {
 let inited = false;
 function initPlayers() {
   if (inited || !window.YT || !YT.Player) return; inited = true;
-  const vars = {playsinline: 1, controls: 0, disablekb: 1, fs: 0, rel: 0, iv_load_policy: 3, modestbranding: 1};
+  const vars = SINGLE ? {playsinline: 1, controls: 1, autoplay: 0} : {playsinline: 1, controls: 0, disablekb: 1, fs: 0, rel: 0, iv_load_policy: 3, modestbranding: 1};
   if (/^https?:$/.test(location.protocol)) vars.origin = location.origin;
-  for (const k of ['A', 'B']) {
+  for (const k of SINGLE ? ['A'] : ['A', 'B']) {
     D[k].p = new YT.Player('player' + k, {width: '100%', height: '100%', playerVars: vars, events: {
-      onReady: () => { const d = D[k]; d.ready = true; refreshVol(d); safe(() => { d.p.getIframe().tabIndex = -1; }); /* the video takes no input: keep Tab out of it */ if (D.A.ready && D.B.ready) { ytOk = true; setNote('yt', null); } syncStandby(); render(); },
+      onReady: () => {
+        const d = D[k]; d.ready = true;
+        if (!SINGLE) { refreshVol(d); safe(() => { d.p.getIframe().tabIndex = -1; }); }
+        if (D.A.ready && (SINGLE || D.B.ready)) { ytOk = true; setNote('yt', null); }
+        syncStandby(); render();
+      },
+      onAutoplayBlocked: () => { if (SINGLE) toast('Press Play in the YouTube player to continue.'); },
       onStateChange: e => onState(k, e.data),
       onError: e => onErr(k, e.data)
     }});
@@ -1615,8 +1681,10 @@ function onState(k, s) {
   /* it got ready early and its ad is over: wait at the start. Drop and Slow-mo bring it in only after the fade */
   if (s === 1 && early && !early.ok && k !== live && d.t && d.t.u === early.u && (mixing ? mixing.phase === 'run' && mixing.st.kind === 'seq' : !peek && awayOf() <= .01)) { early.ok = true; d.st = 2; safe(() => { d.p.pauseVideo(); d.p.seekTo(d.pos, true); }); }
   if (s === 1 && !d.t) safe(() => d.p.pauseVideo()); // its song was taken away during the ad
-  if (s === 5 && live === k && !mixing) safe(() => d.p.playVideo()); // started while still being cued: YouTube stops at "cued"
-  if (s === 1 || s === 5) refreshVol(d);
+  if (!SINGLE && s === 5 && live === k && !mixing) safe(() => d.p.playVideo()); // started while still being cued: YouTube stops at "cued"
+  if (SINGLE && s === 1 && (document.hidden || !live)) safe(() => d.p.pauseVideo());
+  if (SINGLE && s === 1) d.started = true;
+  if (!SINGLE && (s === 1 || s === 5)) refreshVol(d);
   if ((s === 1 || s === 5) && d.t && !d.t.title) {
     const v = safe(() => d.p.getVideoData());
     if (v && v.title) { d.t.title = v.title; d.t.author = v.author || ''; save(); renderQueue(); }
@@ -1633,6 +1701,10 @@ function errText(code, t) {
 function onErr(k, code) {
   const d = D[k], t = d.t;
   if (code === 153) { setNote('ref', '<b>YouTube refused to play here (error 153).</b> Open Booth from a normal web address so the browser sends a referrer.'); return; }
+  if (SINGLE) {
+    if (t) { t.err = code; bad.add(t.id); }
+    toast(errText(code, t)); d.st = 0; render(); return;
+  }
   if (code === 5 && k === live && !mixing && t) { // the stream broke, not the song
     if (d.st === 2) { d.loaded = null; return; } // paused: Play loads it again
     if (revive(d)) return;
@@ -1642,6 +1714,15 @@ function onErr(k, code) {
   if (mixing && mixing.to === k) { fail(mixing, msg + ' Skipped it.'); return; }
   if (k === live) { toast(msg); save(); if (nextUp() && (code !== 5 || (misses < 3 && performance.now() > holdTill))) mixNow('cut'); else render(); return; }
   d.t = null; d.loaded = null; toast(msg + ' Skipped it.'); save(); renderQueue(); syncStandby();
+}
+if (SINGLE && !VIEWER) {
+  const pauseHidden = () => {
+    if (live && isPlaying(D.A) && (document.hidden || !$('#deckA .vid').getClientRects().length)) safe(() => D.A.p.pauseVideo());
+  };
+  document.addEventListener('visibilitychange', pauseHidden);
+  new IntersectionObserver(([entry]) => {
+    if (!entry.isIntersecting && live && isPlaying(D.A)) safe(() => D.A.p.pauseVideo());
+  }).observe($('#deckA .vid'));
 }
 window.onYouTubeIframeAPIReady = initPlayers;
 if (!VIEWER) {
@@ -2680,7 +2761,8 @@ function cheer(c, g) {
   const now = Date.now(); if (now - fxSec > 1000) { fxSec = now; fxN = 0; }
   if (++fxN > 8) return;
   let left = 12; c = c.map(n => { const k = Math.min(n, left); left -= k; return k; });
-  floats(c); toTv({fx: c, g});
+  if (!SINGLE || !live) floats(c);
+  toTv({fx: c, g});
 }
 /* reactions float over the page, and over the TV window when it is open */
 function floats(c) {
@@ -2798,7 +2880,7 @@ function partyState() {
   all.forEach((t, i) => { if (i >= 8 && t.r) w.push([t.r, i]); });
   S.queue.forEach(t => { if (t.r && t.err) { if (t.err === 'start') w.push([t.r, -1]); else x.unshift([t.r, 'err']); } });
   const hs = S.history.filter(h => h.at >= party.at * 1000).map(h => h.id).reverse(); if (lt) hs.push(lt.id);
-  return {v: 1, cr: party.crowd ? 1 : 0, ci: party.crowd && S.set.tv === 'cinema' && Date.now() - tvAt < 6000 ? 1 : 0, c: party.crates.slice(0, 12).map(c => [c.r, c.ids.length]), hs: [...new Set(hs)].slice(-25).join(), st: party.paused ? 'paused' : 'open', l: party.limit, s: guestSearch() ? 1 : 0, f: 1, now: lt ? it(lt) : null, up: all.slice(0, 8).map(it), w: w.slice(0, 40), x: x.slice(0, 12)};
+  return {v: 1, playing: !!lt && D[live].st === 1, tv: Date.now() - tvAt < 6000, cr: party.crowd ? 1 : 0, ci: party.crowd && S.set.tv === 'cinema' && Date.now() - tvAt < 6000 ? 1 : 0, c: party.crates.slice(0, 12).map(c => [c.r, c.ids.length]), hs: [...new Set(hs)].slice(-25).join(), st: party.paused ? 'paused' : 'open', l: party.limit, s: guestSearch() ? 1 : 0, f: 1, now: lt ? it(lt) : null, up: all.slice(0, 8).map(it), w: w.slice(0, 40), x: x.slice(0, 12)};
 }
 /* at most one message every few seconds, and only when something changed: the relay counts every one */
 /* connected phones hear at once. The relay then only serves newcomers, who connect after the first message, and phones that
@@ -3062,7 +3144,7 @@ function applyState(d) {
   if (d.mv === 1 && gWas && !gLate) { gLate = setTimeout(() => applyState(d), 15000); gTry = gNext = 0; gConnect(); return; } // the code changed while this phone slept: the host tells it the new one, or that it is out
   const item = o => o && typeof o === 'object' && VALID.test(o.i) ? {i: o.i, u: /^\w{1,12}$/.test(o.u) ? o.u : '', t: plain(o.t, 80), a: plain(o.a, 50), n: plain(o.n, 20), r: RID.test(o.r) ? o.r : '', g: typeof o.n === 'string', x: o.x === 1, c: typeof o.c === 'string' ? T.crate(plain(o.c, 20)) : '', v: Number.isInteger(o.v) && o.v > 0 ? Math.min(o.v, 999) : 0} : null;
   const pairs = (a, ok) => new Map((Array.isArray(a) ? a.slice(0, 40) : []).filter(e => Array.isArray(e) && RID.test(e[0]) && ok(e[1])));
-  GS = {q: d.q, st: d.st, l: Number.isInteger(d.l) && d.l >= 1 && d.l <= 5 ? d.l : 2, s: d.s === 1, f: d.f === 1, now: item(d.now),
+  GS = {q: d.q, st: d.st, playing: d.playing === true, tv: d.tv === true, l: Number.isInteger(d.l) && d.l >= 1 && d.l <= 5 ? d.l : 2, s: d.s === 1, f: d.f === 1, now: item(d.now),
     up: (Array.isArray(d.up) ? d.up.slice(0, 12) : []).map(item).filter(Boolean),
     cr: d.cr === 1, ci: d.ci === 1, c: pairs(d.c, v => Number.isInteger(v)), w: pairs(d.w, v => Number.isInteger(v)), x: pairs(d.x, v => typeof v === 'string' && Object.hasOwn(WHY, v))};
   if (typeof d.hs === 'string' && d.hs) G.hs = d.hs.split(',').filter(i => VALID.test(i)).slice(0, 30).join();
@@ -3074,7 +3156,7 @@ function applyState(d) {
 }
 /* where one of this guest's songs stands: [kind, words] */
 function reqStatus(q) {
-  if (GS.now && GS.now.r === q.r) { q.seen = 'now'; q.i = GS.now.i || q.i; q.t = GS.now.t || q.t; return ['now', 'Playing now']; }
+  if (GS.now && GS.now.r === q.r) { q.seen = 'now'; q.i = GS.now.i || q.i; q.t = GS.now.t || q.t; return ['now', GS.playing ? 'Playing now' : 'On the player']; }
   const i = GS.up.findIndex(u => u.r === q.r), wi = GS.w.get(q.r);
   if (i > -1) { q.i = GS.up[i].i || q.i; if (GS.up[i].t) q.t = GS.up[i].t; }
   if (i > -1 || wi != null) { q.seen = q.seen || 'up'; if (q.drop) return ['send', 'Taking it back…']; const n = i > -1 ? i : wi; return ['up', n < 0 ? 'Waiting' : n === 0 ? 'Up next' : `Waiting, ${n} song${n === 1 ? '' : 's'} ahead`]; }
@@ -3134,6 +3216,9 @@ function renderGuest() {
   $('#gMineCard').hidden = !mine.length && !G.crate;
   $('#gMine').innerHTML = (G.crate ? row({list: 1}, 'Your playlist', crateText(G.crate), GS.c.has(G.crate.r) || (!GS.x.has(G.crate.r) && Date.now() - G.crate.at < 100000) ? '' : `<button class="ib" type="button" data-cx title="Dismiss" aria-label="Dismiss">${IC.x}</button>`) : '') + mine.map(([q, s]) => row(q, titleOf(q), s[1], s[0] === 'up' && q.z ? `<button class="ib" type="button" data-r="${esc(q.r)}" title="Take it back" aria-label="Take it back">${IC.x}</button>` : '')).join('');
   const own = new Set(G.reqs.map(q => q.r));
+  const first = GS.up[0];
+  txt($('#gMoment'), !GS.q ? '' : GS.playing && own.has(n?.r) ? 'Your pick is playing!' :
+    own.has(first?.r) ? 'Your pick is next!' : GS.cr && GS.tv ? 'Tap once. Watch the TV.' : '');
   const nv = new Map(GS.up.map(u => [u, votesOf(u)])); // first: a vote that never arrived is taken back here
   $('#gUp').innerHTML = GS.up.length ? GS.up.map((u, i) => row(u, u.t, [own.has(u.r) ? 'Yours' : u.g ? T.by(u.n) : u.c || (u.x ? 'Auto' : ''), u.a].filter(Boolean).join(' · '),
     !GS.cr || u.x ? '' : i === 0 ? (u.v ? `<span class="sub">${esc(T.votes(u.v))}</span>` : '') : `<button class="vote" type="button" data-v="${u.i}" aria-pressed="${G.votes.includes(u.u)}" aria-label="Vote for ${esc(u.t || 'this song')}, ${esc(T.votes(nv.get(u)))}"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 16V4M4.5 9.5 10 4l5.5 5.5"/></svg>${nv.get(u) || ''}</button>`, i === 0)).join('') : `<li class="emptyline">${GS.q ? 'Nothing queued yet. Yours could be next.' : 'Waiting for the host…'}</li>`;
@@ -3166,6 +3251,9 @@ async function guestAdd(text, title, why) {
   if (GS.st === 'paused') { gMsg('The host has paused requests for now.', true); return; }
   const clear = () => { if ($('#gq').value.trim() === v) $('#gq').value = ''; }; // they may be typing the next one
   if (!GS.q) { gAfter.push([v, title]); clear(); renderGuest(); gMsg('Still joining the party. Your song goes in as soon as you’re in.'); return; }
+  const id = r0 && r0.type === 'yt' ? r0.id : '';
+  if (id && GS.now && GS.now.i === id) { gMsg('That one is playing right now.', true); return; }
+  if (id && (GS.up.some(u => u.i === id && !u.x) || G.reqs.some(q => q.i === id && Date.now() - q.at < 20000 && reqStatus(q)[0] === 'send'))) { gMsg('That one is already waiting.', true); return; }
   const pending = G.reqs.filter(q => ['up', 'send'].includes(reqStatus(q)[0])).length;
   if (pending >= GS.l) { gMsg(`You have ${pending} song${pending === 1 ? '' : 's'} waiting. Add another once one plays.`, true); return; }
   if (!r0 || r0.type !== 'yt') {
@@ -3187,9 +3275,6 @@ async function guestAdd(text, title, why) {
     }
     if (!r0 && plain(v, 80).length < 2) { gMsg('Type at least two letters of the song name.', true); return; }
   }
-  const id = r0 && r0.type === 'yt' ? r0.id : '';
-  if (id && GS.now && GS.now.i === id) { gMsg('That one is playing right now.', true); return; }
-  if (id && (GS.up.some(u => u.i === id && !u.x) || G.reqs.some(q => q.i === id && Date.now() - q.at < 20000 && reqStatus(q)[0] === 'send'))) { gMsg('That one is already waiting.', true); return; }
   const wait = Math.max(0, gLast + 3000 - Date.now());
   gLast = Date.now() + wait;
   const qStr = !r0 ? plain(v, 80) : '';
@@ -3334,7 +3419,7 @@ function renderQueue() {
   }
   const firstOk = q.findIndex(t => !t.err);
   list.innerHTML = (q.some(t => !t.err && bpmOf(t)) ? `<li class="hint">${T.bpm}</li>` : '') + q.map((t, i) => {
-    const c = S.cues[t.id] || {}, nm = names(t);
+    const c = cueOf(t), nm = names(t);
     const nv = (t.v || []).length, sub = t.err ? (t.err === 'start' ? 'Didn’t start. Retry or remove.' : (t.err === 101 || t.err === 150 ? 'Blocked outside YouTube. Find another version.' : 'Can’t play this one.'))
       : [nv ? T.votes(nv) : '', t.g ? T.by(t.by) : t.crate ? T.crate(t.by) : '', nm.artist, bpmOf(t) ? bpmOf(t) + ' BPM' : '', c.start ? 'starts ' + fmt(c.start) : '', c.out ? 'mixes out ' + fmt(c.out) : ''].filter(Boolean).join(' · ');
     const ib = (a, label, wide) => `<button class="ib${wide ? ' wide' : ''}" type="button" data-a="${a}" title="${esc(label)}" aria-label="${esc(label)}">${IC[a === 'rm' ? 'x' : a]}</button>`;
@@ -3358,6 +3443,7 @@ function renderStyles() {
   $('#autoSub').textContent = S.set.auto ? `${st.name} into each next song` : 'Off: you press Mix';
 }
 function statusText() {
+  if (SINGLE && live && D.A.st === 0 && nextUp() && !screenReady()) return 'Bring the player into view for the next song.';
   if (!ytOk) return 'Loading the YouTube player…';
   if (check && check.t) return T.check(short(check.t), check.left);
   if (!live) return nextUp() ? 'Ready. Press Start to drop the first song.' : 'Paste a link to queue your first song.';
@@ -3365,7 +3451,7 @@ function statusText() {
   const d = D[live], n = comingUp();
   const why = S.set.fill === 'off' ? 'off' : 'none';
   if (!n) return d.st === 0 ? T.ranOut[why] : T.lastSong[why];
-  return T.upNext(short(n), n.auto) + (matchOf(d.t, n) ? T.onBeat : '');
+  return T.upNext(short(n), n.auto) + (!SINGLE && matchOf(d.t, n) ? T.onBeat : '');
 }
 /* the small line on the Mix button: what a press does, or when Auto-mix will do it */
 function mixSubText() {
@@ -3407,6 +3493,10 @@ function togglePlay() {
   if (!canPlayPause()) return;
   const d = D[live];
   if (isPlaying(d)) safe(() => d.p.pauseVideo());
+  else if (SINGLE) {
+    if (screenReady()) d.p.playVideo();
+    else toast('Bring the player into view to resume.');
+  }
   else { if (!d.loaded) { d.rev = null; revive(d); } else safe(() => d.p.playVideo()); requestWake(); }
 }
 /* second-window stage: the host broadcasts what the room should see; the stage window only listens.
@@ -3439,6 +3529,7 @@ const cineOn = () => S.set.tv === 'cinema' && Date.now() - tvAt < 6000, TABSOUND
 const EAR = `registerProcessor('ear',class extends AudioWorkletProcessor{constructor(){super();this.l=this.m=this.h=this.n=0;this.e=[0,0,0];this.o=[];const f=z=>1-Math.exp(-2*Math.PI*z/sampleRate);this.a=f(150);this.b=f(4000);this.H=Math.round(sampleRate/100)}process([[x]]){if(x)for(let k=0;k<x.length;k++){const s=x[k],e=this.e;this.l+=(s-this.l)*this.a;this.m+=(this.l-this.m)*this.a;this.h+=(s-this.h)*this.b;e[0]+=this.m**2;e[1]+=s*s;e[2]+=(s-this.h)**2;if(++this.n===this.H){if(!this.o.length)this.t=(currentFrame+k)/sampleRate;this.o.push(...e);e.fill(0);this.n=0;if(this.o.length===60){this.port.postMessage({t:this.t,v:this.o});this.o=[]}}}return true}})`;
 function deafen() { if (!ear) return; const e = ear; ear = null; if (check) check.off = true; e.stop(); e.a.stop(); safe(() => e.ctx.close()); toTv({snd: new Uint8Array(BANDS), k: 0, off: 1}); curve = null; hearing = false; renderTv(); renderBeat(); }
 async function listen() {
+  if (SINGLE) return;
   const md = navigator.mediaDevices; if (ear || earAsk || !md) return;
   const raw = {echoCancellation: false, noiseSuppression: false, autoGainControl: false}, tab = md.getDisplayMedia && navigator.userAgentData;
   earAsk = true; let st = null; const ctx = new AudioContext(); ctx.resume(); // Safari starts it only inside the press
@@ -3474,7 +3565,7 @@ async function listen() {
 /* Match beats: on while Booth hears this tab. Songs it has heard before stay matched without it */
 function renderBeat() {
   const b = $('#beat'), fresh = !live && S.queue.some(t => !t.err && !profOf(t).i), on = live ? hearing && !!ear : !!check;
-  b.hidden = !TABSOUND || !(live || (ytOk && fresh) || check); b.setAttribute('aria-pressed', on); b.title = T.beat[live ? 0 : 1]; txt(b, live ? on ? 'Beats on' : 'Match beats' : check ? 'Stop the check' : 'Sound check');
+  b.hidden = SINGLE || !TABSOUND || !(live || (ytOk && fresh) || check); b.setAttribute('aria-pressed', on); b.title = T.beat[live ? 0 : 1]; txt(b, live ? on ? 'Beats on' : 'Match beats' : check ? 'Stop the check' : 'Sound check');
 }
 function postStage() {
   if (!stageCh || STAGEPOP) return;
@@ -3488,7 +3579,8 @@ function postStage() {
   renderTv();
   const up = (n ? [n] : []).concat(S.queue.filter(t => !t.err && t !== n)).slice(0, 4);
   mixW = w; mixId = w > .02 && o.t ? o.t.id : ''; if (!ear) lamps(-1, 0);
-  const ci = S.set.tv === 'cinema' && Date.now() - tvAt < 6000; if (ci !== postStage.ci) { postStage.ci = ci; publishSoon(300); }
+  const display = Date.now() - tvAt < 6000 ? S.set.tv : '';
+  if (display !== postStage.display) { postStage.display = display; publishSoon(300); }
   stageCh.postMessage({h: STAGEID, o: performance.timeOrigin, tv: S.set.tv, li: lit().slice(0, 24).map(([g, x]) => [g, x.hold ? 1 : 0]), now: d && d.t ? it(d.t) : null, inc: w > .02 && o.t ? it(o.t) : null, w,
     cur: d ? posOf(d) : 0, dur: d && d.ready && safe(() => d.p.getDuration()) || 0,
     held: !!d && !mixing && d.st !== 1 && d.st !== 3, paused: !!d && !mixing && d.st === 2, ad: !!d && !mixing && adOn(d), up: up.map(it), join: party.room && !party.paused ? guestLink() : ''});
@@ -3512,7 +3604,7 @@ function paint() {
   const blank = !live && !nextUp(), mx = $('#mix');
   document.body.classList.toggle('blank', blank); mx.classList.toggle('idle', blank); mx.setAttribute('aria-disabled', blank);
   $('#mixSub').textContent = blank ? T.mixSub.blank : mixSubText() || ' ';
-  $('#mixLabel').textContent = !live ? 'Start' : mixing ? (mixing.phase === 'run' ? 'Land it' : 'Mixing…') : 'Mix';
+  $('#mixLabel').textContent = !live ? 'Start' : SINGLE ? 'Next' : mixing ? (mixing.phase === 'run' ? 'Land it' : 'Mixing…') : 'Mix';
   $('#mix').style.setProperty('--p', mixing && mixing.phase === 'run' ? ((mixing.p || 0) * 100).toFixed(1) + '%' : '0%');
   $('#skipNext').hidden = !live || !!mixing || !nextUp();
   $('#nowRec').classList.toggle('held', !(live && D[live].st === 1));
@@ -3588,6 +3680,7 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden && st
 /* host view or Take over: only classes change, so both players keep playing */
 let booted = false;
 function applyView(v) {
+  if (SINGLE) v = 'host';
   S.set.view = v; save();
   const to = v === 'takeover', w = T.view[to ? 'to' : 'host'], b = $('#viewBtn');
   const go = () => { document.body.classList.toggle('to', to); document.body.classList.toggle('host', !to); b.querySelector('.lbl').textContent = w[0]; b.title = w[1]; nowU = null; renderDecks(); paint(); };
@@ -3612,7 +3705,7 @@ $('#stExit').addEventListener('click', () => toggleStage(false));
 $('#stageBtn').addEventListener('click', () => toggleStage(true));
 $('#stagePopBtn').hidden = TOUCH || !stageCh;
 $('#stagePopBtn').addEventListener('click', openStage);
-$('#tvSeg').addEventListener('click', e => { const b = e.target.closest('button[data-tv]'); if (!b) return; S.set.tv = b.dataset.tv; save(); stagePostAt = 0; postStage(); if (S.set.tv === 'cinema') listen(); else if (ear && ear.mic) deafen(); });
+$('#tvSeg').addEventListener('click', e => { const b = e.target.closest('button[data-tv]'); if (!b) return; S.set.tv = b.dataset.tv; save(); stagePostAt = 0; postStage(); if (!SINGLE && S.set.tv === 'cinema') listen(); else if (ear && ear.mic) deafen(); });
 $('#tvEar').addEventListener('click', listen);
 $('#beat').addEventListener('click', () => { if (!live) { soundCheck(); return; } if (hearing) { if (cineOn()) { hearing = false; renderBeat(); } else deafen(); return; } hearing = true; if (ear) renderBeat(); else listen(); });
 $('#tvCut').addEventListener('click', () => toTv({cut: 1}));
@@ -3906,7 +3999,7 @@ document.addEventListener('keydown', e => {
   if (VIEWER || typing(e.target) || e.metaKey || e.ctrlKey || e.altKey || sheet.open || invite.open) return;
   if (e.code === 'Space' && e.target.closest && e.target.closest('.toast')) return; // let Undo work from the keyboard
   if (e.code === 'Space') { e.preventDefault(); if (e.target !== document.body && e.target.blur) e.target.blur(); if (!e.repeat) mixNow(); }
-  else if (e.key === 't' || e.key === 'T') { if (!e.repeat) duckOn(); }
+  else if (!SINGLE && (e.key === 't' || e.key === 'T')) { if (!e.repeat) duckOn(); }
   else if (e.key === 'f' || e.key === 'F') toggleStage();
   else if (e.key === 'k' || e.key === 'K') { if (!e.repeat) togglePlay(); }
   else if (e.key === 'Escape') { if (stage) toggleStage(false); hideResults(); }
@@ -4300,6 +4393,7 @@ $('#auto').checked = S.set.auto; $('#dj').checked = S.set.dj; $('#len').value = 
 $('#clientId').value = S.set.clientId || ''; $('#key').value = S.set.key || '';
 $('#originTxt').textContent = /^https?:$/.test(location.protocol) ? location.origin : 'http://localhost:8000';
 $('#relay').value = relayOk(S.set.relay) || '';
+document.body.classList.toggle('single', SINGLE);
 document.body.classList.toggle('ios', IOS);
 if (location.protocol === 'file:') setNote('file', '<b>Open Booth from a web address, not as a file.</b> YouTube won’t play inside a page opened straight from disk. Quick fix: in Terminal, <code>cd</code> to this folder, run <code>python3 -m http.server 8000</code>, then open <code>localhost:8000/booth.html</code>. Or put it on GitHub Pages.');
 if (IOS && !store.get('iosSeen', false)) setNote('ios', `<span>${T.iosNote}</span><button class="ib" type="button" data-x="ios" title="Dismiss" aria-label="Dismiss">${IC.x}</button>`, 'info slim');
